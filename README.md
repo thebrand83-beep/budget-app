@@ -6,6 +6,7 @@ static site (no build step), Supabase for auth, data and receipts.
 ## Features
 - Income / expenses: amount, date, category, business vs personal, payment method, notes, receipt.
 - **"How much will I be left with this month"** = recorded income − expenses + recurring items still expected this month, plus a per-day allowance.
+- **Expected (future-dated) entries (v7)**: an income or expense recorded with a date after today is *expected* ("צפוי"), not money in hand / already spent. It is left out of הכנסות / הוצאות, the category chart, the trend bars (drawn dashed), budgets "spent", report totals and osek-patur turnover, and is counted in "צפוי עוד". Derived from the date only (no DB column): on its day it counts as actual. The end-of-month number is unchanged.
 - Donut chart by category (income / expenses) and a 6-month trend chart (hand-rolled SVG, works offline).
 - Receipts: phone camera capture or file (image/PDF). Photos are downscaled to 2400px JPEG. Stored in a **private** bucket, opened via short-lived signed URLs.
 - Tips: rule-based (always on) + optional Gemini tips (key in Settings, localStorage). Only aggregated totals per category are sent.

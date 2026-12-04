@@ -1,7 +1,7 @@
 // Report builder: turns a list of transactions into A4 pages (real DOM, 794x1123 CSS px), paginated by measuring.
 // The pages are rendered to images (pdf.js) and shown in the in-app report viewer, so the same look appears on
 // every device and the PDF never depends on the browser's print dialog.
-import { byCategory, round2, monthKey, monthRange } from './model.js';
+import { byCategory, round2, monthKey, monthRange, todayStr, isUpcoming } from './model.js';
 import { goalStats, entriesInRange, inScope } from './savings.js';
 
 export const PAGE_W = 794, PAGE_H = 1123;
@@ -28,12 +28,15 @@ export function describe({ periodKey, month, scope, list, today }) {
 }
 
 export async function buildReport(o) {
-  const { host, list, cats, fmt, business = 'Studio Image', owner = '', recMap = new Set(), turnovers = [], receipts = new Map(), includeReceipts, info, savings = null } = o;
+  const { host, list, cats, fmt, business = 'Studio Image', owner = '', recMap = new Set(), turnovers = [], receipts = new Map(), includeReceipts, info, savings = null, today = todayStr() } = o;
   // plain "1,234.50 ₪" in an LTR island, so the minus/plus sign and the shekel sign never jump around in RTL text
   const nf = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2, minimumFractionDigits: 0 });
   const money = (v, sign = '') => `<bdi class="mn">${sign}${nf.format(Math.abs(+v || 0) < 0.005 ? 0 : (sign ? Math.abs(+v) : +v))}&nbsp;₪</bdi>`;
   const sum = (l, k) => round2(l.filter(t => t.kind === k).reduce((a, t) => a + +t.amount, 0));
-  const income = sum(list, 'income'), expense = sum(list, 'expense'), net = round2(income - expense);
+  // v7: totals are actual money (date <= today). Rows with a future date are listed with a "צפוי" badge and summed separately as expected.
+  const actual = list.filter(t => !isUpcoming(t, today)), upc = list.filter(t => isUpcoming(t, today));
+  const income = sum(actual, 'income'), expense = sum(actual, 'expense'), net = round2(income - expense);
+  const upInc = sum(upc, 'income'), upExp = sum(upc, 'expense'), upNet = round2(upInc - upExp);
   const sorted = [...list].sort((a, b) => a.date.localeCompare(b.date) || (a.created_at || '').localeCompare(b.created_at || ''));
   const dateStr = new Date().toLocaleDateString('he-IL', { day: '2-digit', month: '2-digit', year: 'numeric' });
   const catOf = id => cats.find(c => c.id === id);
@@ -86,19 +89,20 @@ export async function buildReport(o) {
   // ---- 1. summary cards
   const monthsN = Math.max(1, info.months.length);
   const nRec = list.filter(t => t.recurring_id).length, nRc = list.filter(t => t.receipt_path).length;
-  const biggest = [...list].filter(t => t.kind === 'expense').sort((a, b) => b.amount - a.amount)[0];
+  const biggest = [...actual].filter(t => t.kind === 'expense').sort((a, b) => b.amount - a.amount)[0];
   const stat = (k, v, sub = '') => `<div class="st"><span>${k}</span><b>${v}</b>${sub ? `<em>${sub}</em>` : ''}</div>`;
   sec(`<div class="rp-kpis">
       <div class="kpi inc"><span>הכנסות</span><b>${money(income)}</b><i></i></div>
       <div class="kpi exp"><span>הוצאות</span><b>${money(expense)}</b><i></i></div>
       <div class="kpi net ${net < 0 ? 'neg' : 'pos'}"><span>${net < 0 ? 'גירעון' : 'מאזן'}</span><b>${money(net)}</b><i></i></div></div>
+    ${upc.length ? `<div class="rp-exp"><span class="bd exp">צפוי</span><span>${upc.length === 1 ? 'תנועה אחת' : upc.length + ' תנועות'} עם תאריך עתידי, לא נכללות בסכומים: הכנסות צפויות <b>${money(upInc)}</b> · הוצאות צפויות <b>${money(upExp)}</b> · נטו צפוי <b>${money(upNet)}</b></span></div>` : ''}
     <div class="rp-stats">${stat('תנועות', list.length)}${stat('תנועות חוזרות', nRec)}${stat('קבלות מצורפות', nRc)}
       ${info.multi ? stat('ממוצע הוצאות לחודש', money(expense / monthsN), `${monthsN} חודשים`) : stat('ההוצאה הגדולה', biggest ? money(biggest.amount) : '—', biggest ? esc((biggest.title || catOf(biggest.category_id)?.name || '').slice(0, 22)) : '')}</div>`);
 
   // ---- 2. scope split (business + personal)
   if (info.scope === 'all') {
     const row = (lbl, l) => { const i = sum(l, 'income'), e = sum(l, 'expense'); return `<tr><td><b>${lbl}</b></td><td class="n">${money(i)}</td><td class="n">${money(e)}</td><td class="n ${i - e < 0 ? 'neg' : 'pos'}">${money(i - e)}</td></tr>`; };
-    sec(`<h2>פילוח עסקי / פרטי</h2><table><thead><tr><th>סוג</th><th class="n">הכנסות</th><th class="n">הוצאות</th><th class="n">מאזן</th></tr></thead><tbody>${row('עסקי', list.filter(t => t.scope === 'business'))}${row('פרטי', list.filter(t => t.scope === 'personal'))}</tbody></table>`);
+    sec(`<h2>פילוח עסקי / פרטי</h2><table><thead><tr><th>סוג</th><th class="n">הכנסות</th><th class="n">הוצאות</th><th class="n">מאזן</th></tr></thead><tbody>${row('עסקי', actual.filter(t => t.scope === 'business'))}${row('פרטי', actual.filter(t => t.scope === 'personal'))}</tbody></table>`);
   }
 
   // ---- 3. pie charts
@@ -118,21 +122,22 @@ export async function buildReport(o) {
     const legend = shown.map(it => `<li><i style="background:${esc(it.color)}"></i><span>${esc(it.name)}</span><em>${Math.round(it.total / sumv * 100)}%</em><b>${money(it.total)}</b></li>`).join('');
     return `<div class="rp-card ${cls}"><h3>${label}</h3><div class="rp-donut"><svg viewBox="0 0 200 200" width="150" height="150">${paths}</svg><div class="ctr"><small>סה״כ</small><b>${money(total)}</b></div></div><ul class="rp-leg">${legend}</ul></div>`;
   };
-  sec(`<div class="rp-two">${donut(byCategory(list, cats, 'expense'), expense, 'הוצאות לפי קטגוריה', 'exp')}${donut(byCategory(list, cats, 'income'), income, 'הכנסות לפי קטגוריה', 'inc')}</div>`);
+  sec(`<div class="rp-two">${donut(byCategory(actual, cats, 'expense'), expense, 'הוצאות לפי קטגוריה', 'exp')}${donut(byCategory(actual, cats, 'income'), income, 'הכנסות לפי קטגוריה', 'inc')}</div>`);
 
   // ---- 4. month by month (multi-month periods)
   if (info.multi && info.months.length > 1) {
     const keys = monthRange(info.months[0], info.months[info.months.length - 1]);
-    const data = keys.map(k => { const l = list.filter(t => monthKey(t.date) === k); const i = sum(l, 'income'), e = sum(l, 'expense'); return { k, i, e, n: round2(i - e) }; });
+    const data = keys.map(k => { const l = actual.filter(t => monthKey(t.date) === k), u = upc.filter(t => monthKey(t.date) === k); const i = sum(l, 'income'), e = sum(l, 'expense'); return { k, i, e, n: round2(i - e), u: u.length ? round2(sum(u, 'income') - sum(u, 'expense')) : null }; });
     const mx = Math.max(1, ...data.map(d => Math.max(d.i, d.e)));
-    const tb = table('פירוט לפי חודשים', '<tr><th>חודש</th><th class="n">הכנסות</th><th class="n">הוצאות</th><th class="n">מאזן</th><th class="bars"></th></tr>');
-    for (const d of data) tb.row(`<td><b>${mname(d.k)}</b></td><td class="n">${money(d.i)}</td><td class="n">${money(d.e)}</td><td class="n ${d.n < 0 ? 'neg' : 'pos'}">${money(d.n)}</td><td class="bars"><div class="b i" style="width:${(d.i / mx * 100).toFixed(1)}%"></div><div class="b e" style="width:${(d.e / mx * 100).toFixed(1)}%"></div></td>`);
-    tb.end(`<td><b>סה״כ</b></td><td class="n">${money(income)}</td><td class="n">${money(expense)}</td><td class="n ${net < 0 ? 'neg' : 'pos'}">${money(net)}</td><td></td>`);
+    const xc = upc.length > 0; // extra "expected" column only when the period has future-dated rows
+    const tb = table('פירוט לפי חודשים', `<tr><th>חודש</th><th class="n">הכנסות</th><th class="n">הוצאות</th><th class="n">מאזן</th>${xc ? '<th class="n">צפוי</th>' : ''}<th class="bars"></th></tr>`);
+    for (const d of data) tb.row(`<td><b>${mname(d.k)}</b></td><td class="n">${money(d.i)}</td><td class="n">${money(d.e)}</td><td class="n ${d.n < 0 ? 'neg' : 'pos'}">${money(d.n)}</td>${xc ? `<td class="n xp">${d.u == null ? '<span class="mut">—</span>' : money(d.u)}</td>` : ''}<td class="bars"><div class="b i" style="width:${(d.i / mx * 100).toFixed(1)}%"></div><div class="b e" style="width:${(d.e / mx * 100).toFixed(1)}%"></div></td>`);
+    tb.end(`<td><b>סה״כ</b></td><td class="n">${money(income)}</td><td class="n">${money(expense)}</td><td class="n ${net < 0 ? 'neg' : 'pos'}">${money(net)}</td>${xc ? `<td class="n xp"><b>${money(upNet)}</b></td>` : ''}<td></td>`);
   }
 
   // ---- 5. category tables
   for (const [kind, ttl, total] of [['expense', 'הוצאות לפי קטגוריה', expense], ['income', 'הכנסות לפי קטגוריה', income]]) {
-    const items = byCategory(list, cats, kind); if (!items.length) continue;
+    const items = byCategory(actual, cats, kind); if (!items.length) continue;
     const tb = table(ttl, `<tr><th>קטגוריה</th><th class="c">תנועות</th><th class="share">חלק מהסך</th><th class="n">סה״כ</th></tr>`);
     for (const c of items) { const p = total ? c.total / total * 100 : 0; tb.row(`<td><i class="dot" style="background:${esc(c.color)}"></i>${esc(c.name)}</td><td class="c">${c.count}</td><td class="share"><div class="pb"><div style="width:${p.toFixed(1)}%;background:${esc(c.color)}"></div></div><em>${p.toFixed(0)}%</em></td><td class="n">${money(c.total)}</td>`); }
     tb.end(`<td><b>סה״כ</b></td><td class="c">${items.reduce((a, c) => a + c.count, 0)}</td><td></td><td class="n"><b>${money(total)}</b></td>`);
@@ -144,7 +149,7 @@ export async function buildReport(o) {
       const pct = Math.min(100, t.pct * 100), st = { ok: 'תקין', mid: 'קרוב לתקרה', over: 'חריגה מהתקרה' }[t.state];
       return `<div class="to ${t.state}"><div class="hd"><b>שנת ${t.year}</b><span class="tag">${st}</span></div>
         <div class="bar"><div style="width:${pct.toFixed(1)}%"></div></div>
-        <div class="nums"><div><small>מחזור מצטבר</small><b>${money(t.ytd)}</b></div><div><small>תקרה שנתית</small><b>${money(t.ceiling)}</b></div><div><small>${t.left >= 0 ? 'נותר עד התקרה' : 'חריגה'}</small><b>${money(Math.abs(t.left))}</b></div><div><small>ניצול</small><b>${(t.pct * 100).toFixed(0)}%</b></div></div></div>`;
+        <div class="nums"><div><small>מחזור מצטבר</small><b>${money(t.ytd)}</b></div><div><small>תקרה שנתית</small><b>${money(t.ceiling)}</b></div><div><small>${t.left >= 0 ? 'נותר עד התקרה' : 'חריגה'}</small><b>${money(Math.abs(t.left))}</b></div><div><small>ניצול</small><b>${(t.pct * 100).toFixed(0)}%</b></div></div>${t.upcoming ? `<p class="rp-note"><span class="bd exp" style="margin:0">צפוי</span> הכנסות עסקיות עם תאריך עתידי: ${money(t.upcoming)}. לא נספרות במחזור עד שהתאריך מגיע.</p>` : ''}</div>`;
     }).join('');
     sec(`<h2>מעקב מחזור – עוסק פטור</h2>${cards}<p class="rp-note">מחזור = סך ההכנסות העסקיות מתחילת השנה, לפני הוצאות. התקרה ניתנת לעדכון בהגדרות האפליקציה.</p>`);
   }
@@ -195,19 +200,20 @@ export async function buildReport(o) {
   let curM = null;
   for (const t of sorted) {
     if (multiMonth && monthKey(t.date) !== curM) {
-      curM = monthKey(t.date); const l = sorted.filter(x => monthKey(x.date) === curM); const i = sum(l, 'income'), e = sum(l, 'expense');
-      tx.row(`<td colspan="${info.scope === 'all' ? 7 : 6}"><b>${mname(curM)}</b><span>הכנסות ${money(i)} · הוצאות ${money(e)}</span></td>`, { divider: true });
+      curM = monthKey(t.date); const l = sorted.filter(x => monthKey(x.date) === curM), la = l.filter(x => !isUpcoming(x, today)), lu = l.filter(x => isUpcoming(x, today)); const i = sum(la, 'income'), e = sum(la, 'expense');
+      tx.row(`<td colspan="${info.scope === 'all' ? 7 : 6}"><b>${mname(curM)}</b><span>הכנסות ${money(i)} · הוצאות ${money(e)}${lu.length ? ` · צפוי ${money(round2(sum(lu, 'income') - sum(lu, 'expense')))}` : ''}</span></td>`, { divider: true });
     }
     const c = catOf(t.category_id);
     tx.row(`<td class="d">${dmy(t.date)}</td>
-      <td class="ti"><b>${esc(t.title || c?.name || KIND[t.kind])}</b>${t.recurring_id ? '<span class="bd rec">↻ חוזר</span>' : ''}${t.notes ? `<div class="nt">${esc(t.notes.slice(0, 140))}</div>` : ''}</td>
+      <td class="ti"><b>${esc(t.title || c?.name || KIND[t.kind])}</b>${isUpcoming(t, today) ? '<span class="bd exp">צפוי</span>' : ''}${t.recurring_id ? '<span class="bd rec">↻ חוזר</span>' : ''}${t.notes ? `<div class="nt">${esc(t.notes.slice(0, 140))}</div>` : ''}</td>
       <td>${c ? `<i class="dot" style="background:${esc(c.color)}"></i>${esc(c.name)}` : '<span class="mut">—</span>'}</td>
       ${info.scope === 'all' ? `<td class="c"><span class="bd ${t.scope === 'business' ? 'biz' : 'prv'}">${t.scope === 'business' ? 'עסקי' : 'פרטי'}</span></td>` : ''}
       <td>${esc(t.payment_method || '')}</td>
       <td class="c">${rcNo.has(t.id) ? `<span class="bd rc">קבלה ${rcNo.get(t.id)}</span>` : '<span class="mut">—</span>'}</td>
       <td class="n ${t.kind === 'income' ? 'pos' : 'neg'}">${money(t.amount, t.kind === 'income' ? '+' : '−')}</td>`);
   }
-  tx.end(`<td colspan="${info.scope === 'all' ? 6 : 5}"><b>מאזן התקופה</b></td><td class="n ${net < 0 ? 'neg' : 'pos'}"><b>${money(net)}</b></td>`);
+  tx.end(`<td colspan="${info.scope === 'all' ? 6 : 5}"><b>מאזן התקופה</b>${upc.length ? ' <span class="mut">(בלי תנועות צפויות)</span>' : ''}</td><td class="n ${net < 0 ? 'neg' : 'pos'}"><b>${money(net)}</b></td>`);
+  if (upc.length) tx.end(`<td colspan="${info.scope === 'all' ? 6 : 5}"><b>צפוי</b> <span class="mut">(${upc.length} תנועות עם תאריך עתידי)</span></td><td class="n xp"><b>${money(upNet)}</b></td>`);
 
   // ---- 8. receipts appendix
   const withRc = sorted.filter(t => t.receipt_path);

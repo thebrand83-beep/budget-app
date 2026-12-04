@@ -27,7 +27,8 @@ export function donut(items, { total, centerLabel, fmt }) {
 
 export function trendChart(data, { fmtShort, monthLabel, current }) {
   const W = 640, H = 240, P = { l: 52, r: 10, t: 14, b: 30 };
-  const max = Math.max(1, ...data.flatMap(d => [d.income, d.expense]));
+  const ei = d => +d.expIncome || 0, ee = d => +d.expExpense || 0, hasExp = data.some(d => ei(d) || ee(d));
+  const max = Math.max(1, ...data.flatMap(d => [d.income + ei(d), d.expense + ee(d)]));
   const minNet = Math.min(0, ...data.map(d => d.net));
   const top = niceCeil(max), bottom = minNet < 0 ? -niceCeil(-minNet) : 0, span = top - bottom;
   const y = v => P.t + (top - v) / span * (H - P.t - P.b);
@@ -40,6 +41,8 @@ export function trendChart(data, { fmtShort, monthLabel, current }) {
     const x = xc(i), y0 = y(0);
     return `<rect x="${x + 2}" y="${y(d.income)}" width="${barW}" height="${Math.max(0, y0 - y(d.income))}" rx="4" fill="url(#gIn)"><title>הכנסות ${fmtShort(d.income)}</title></rect>
       <rect x="${x - barW - 2}" y="${y(d.expense)}" width="${barW}" height="${Math.max(0, y0 - y(d.expense))}" rx="4" fill="url(#gOut)"><title>הוצאות ${fmtShort(d.expense)}</title></rect>
+      ${ei(d) ? `<rect x="${x + 2}" y="${y(d.income + ei(d))}" width="${barW}" height="${Math.max(0, y(d.income) - y(d.income + ei(d)))}" rx="4" fill="rgba(95,211,154,.16)" stroke="#5fd39a" stroke-opacity=".7" stroke-dasharray="3 3" class="exp-bar"><title>הכנסות צפויות ${fmtShort(ei(d))}</title></rect>` : ''}
+      ${ee(d) ? `<rect x="${x - barW - 2}" y="${y(d.expense + ee(d))}" width="${barW}" height="${Math.max(0, y(d.expense) - y(d.expense + ee(d)))}" rx="4" fill="rgba(255,90,99,.16)" stroke="#ff5a63" stroke-opacity=".7" stroke-dasharray="3 3" class="exp-bar"><title>הוצאות צפויות ${fmtShort(ee(d))}</title></rect>` : ''}
       <text x="${x}" y="${H - 9}" text-anchor="middle" ${d.key === current ? 'fill="#f3dca4" font-weight="700"' : ''}>${monthLabel(d.key)}</text>`;
   }).join('');
   const pts = data.map((d, i) => `${xc(i)},${y(d.net)}`).join(' ');
@@ -48,6 +51,6 @@ export function trendChart(data, { fmtShort, monthLabel, current }) {
     <linearGradient id="gIn" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7fe0b0"/><stop offset="1" stop-color="#2f9a68"/></linearGradient>
     <linearGradient id="gOut" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff8a91"/><stop offset="1" stop-color="#b8333b"/></linearGradient></defs>
     ${g}${bars}<polyline points="${pts}" fill="none" stroke="#d4af6a" stroke-width="2.2" stroke-linejoin="round"/>${dots}</svg>
-    <div class="chart-legend"><span><i style="background:#5fd39a"></i>הכנסות</span><span><i style="background:#ff5a63"></i>הוצאות</span><span><i style="background:#d4af6a;height:3px;vertical-align:3px"></i>מאזן חודשי</span></div>`;
+    <div class="chart-legend"><span><i style="background:#5fd39a"></i>הכנסות</span><span><i style="background:#ff5a63"></i>הוצאות</span><span><i style="background:#d4af6a;height:3px;vertical-align:3px"></i>מאזן חודשי</span>${hasExp ? '<span><i style="background:transparent;border:1px dashed #f1b649"></i>צפוי (תאריך עתידי)</span>' : ''}</div>`;
 }
 function niceCeil(v) { const p = Math.pow(10, Math.floor(Math.log10(v))); const n = v / p; return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10) * p; }

@@ -1,17 +1,18 @@
 // Exports for the accountant: CSV (Excel-friendly, UTF-8 BOM), real .xlsx (SheetJS, lazy-loaded),
 // ZIP of receipts (JSZip, lazy-loaded). The designed PDF report lives in report.js + pdf.js.
-import { byCategory, round2 } from './model.js';
+import { byCategory, round2, isUpcoming, todayStr } from './model.js';
 const XLSX_URL = 'https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js';
 const JSZIP_URL = 'https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const loadScript = src => new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('טעינת ספרייה נכשלה (בדוק חיבור לאינטרנט)')); document.head.appendChild(s); });
 const KIND = { income: 'הכנסה', expense: 'הוצאה' }, SCOPE = { business: 'עסקי', personal: 'פרטי' };
 
-export function rows(list, cats) {
+export function rows(list, cats, today = todayStr()) {
   return list.map(t => ({
     'תאריך': t.date, 'סוג': KIND[t.kind], 'סכום': +t.amount, 'קטגוריה': cats.find(c => c.id === t.category_id)?.name || '',
     'עסקי/פרטי': SCOPE[t.scope], 'תיאור': t.title || '', 'אמצעי תשלום': t.payment_method || '', 'הערות': t.notes || '',
     'קבלה': t.receipt_path ? receiptFileName(t) : '', 'קבוע': t.recurring_id ? 'כן' : '',
+    'סטטוס': isUpcoming(t, today) ? 'צפוי' : '', // v7: future-dated row = expected, not received / spent yet
   }));
 }
 export function receiptFileName(t) {
@@ -30,11 +31,12 @@ export function exportCSV(list, cats, name) {
 export async function exportXLSX(list, cats, name, savings = null) {
   if (!window.XLSX) await loadScript(XLSX_URL);
   const X = window.XLSX; const wb = X.utils.book_new(); wb.Workbook = { Views: [{ RTL: true }] };
-  const ws = X.utils.json_to_sheet(rows(list, cats)); ws['!cols'] = [12, 8, 11, 18, 9, 28, 12, 30, 40, 6].map(w => ({ wch: w }));
+  const ws = X.utils.json_to_sheet(rows(list, cats)); ws['!cols'] = [12, 8, 11, 18, 9, 28, 12, 30, 40, 6, 7].map(w => ({ wch: w }));
   X.utils.book_append_sheet(wb, ws, 'תנועות');
   const sum = [];
   for (const kind of ['income', 'expense']) for (const scope of ['business', 'personal'])
-    for (const c of byCategory(list.filter(t => t.scope === scope), cats, kind)) sum.push({ 'סוג': KIND[kind], 'עסקי/פרטי': SCOPE[scope], 'קטגוריה': c.name, 'סה"כ': c.total, 'מספר תנועות': c.count });
+    for (const [up, lbl] of [[false, KIND[kind]], [true, KIND[kind] + ' צפויה']]) // expected (future-dated) rows are summed on their own lines
+      for (const c of byCategory(list.filter(t => t.scope === scope && isUpcoming(t) === up), cats, kind)) sum.push({ 'סוג': lbl, 'עסקי/פרטי': SCOPE[scope], 'קטגוריה': c.name, 'סה"כ': c.total, 'מספר תנועות': c.count });
   const ws2 = X.utils.json_to_sheet(sum); ws2['!cols'] = [8, 9, 20, 12, 10].map(w => ({ wch: w }));
   X.utils.book_append_sheet(wb, ws2, 'סיכום לפי קטגוריה');
   if (savings?.goals?.length) { // savings goals + movements (allocations, not expenses)

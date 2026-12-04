@@ -220,14 +220,16 @@ const cat = id => S.cats.find(c => c.id === id);
 function viewOverview() {
   const sm = summary();
   const alloc = M.round2(sm.saved + sm.plannedSaved);
-  const items = M.byCategory(sm.list, S.cats, S.pieKind);
+  const items = M.byCategory(sm.actual, S.cats, S.pieKind); // v7: future-dated rows are expected, shown in the note under the chart
+  const upPie = sm.upcoming.filter(t => t.kind === S.pieKind), upPieSum = M.round2(upPie.reduce((a, t) => a + +t.amount, 0));
   const tr = M.trend(S.txs, S.month, 6, S.scope);
   const tips = ruleTips({ ...S }, fmtR);
   const ceiling = +S.settings.turnoverCeiling || CONFIG.turnover.ceiling2026;
   const to = M.turnover(S.txs, +S.month.slice(0, 4), ceiling);
   const bw = M.budgets(S.txs, S.cats, S.month, S.scope).filter(b => b.state === 'over' || b.state === 'mid');
   const label = sm.isCurrent ? 'עם כמה תישאר בסוף החודש' : sm.key > M.monthKey(M.todayStr()) ? 'צפי לחודש' : 'מאזן החודש';
-  const plannedTxt = (sm.planned.length ? `כולל ${sm.planned.length} תנועות קבועות שעוד צפויות החודש` : 'לפי ההכנסות וההוצאות שנרשמו') + (alloc ? ` · אחרי ${alloc > 0 ? 'הפרשה' : 'משיכה'} של ${fmtR(Math.abs(alloc))} לחיסכון` : '');
+  const expParts = [sm.planned.length ? `${sm.planned.length} תנועות קבועות` : '', sm.upcoming.length ? `${sm.upcoming.length} תנועות עם תאריך עתידי` : ''].filter(Boolean);
+  const plannedTxt = (expParts.length ? `כולל ${expParts.join(' ו-')} שעוד צפויות החודש` : 'לפי ההכנסות וההוצאות שנרשמו') + (alloc ? ` · אחרי ${alloc > 0 ? 'הפרשה' : 'משיכה'} של ${fmtR(Math.abs(alloc))} לחיסכון` : '');
   return `<div class="grid two">
     <div class="card hero">
       <div class="lbl">${ic('wallet')} ${label}${S.scope !== 'all' ? ` · ${SCOPE[S.scope]}` : ''}</div>
@@ -245,6 +247,7 @@ function viewOverview() {
     <div class="card">
       <h3>${ic('pie')} התפלגות לפי קטגוריה<span class="sp"></span><span class="seg small"><button data-pie="expense" class="${S.pieKind === 'expense' ? 'on' : ''}">הוצאות</button><button data-pie="income" class="${S.pieKind === 'income' ? 'on' : ''}">הכנסות</button></span></h3>
       ${donut(items, { centerLabel: S.pieKind === 'expense' ? 'הוצאות' : 'הכנסות', fmt: fmtR })}
+      ${upPie.length ? `<div class="exp-note"><span class="badge warn">צפוי</span><span>עוד <b class="num">${fmtR(upPieSum)}</b> ${S.pieKind === 'expense' ? 'הוצאות' : 'הכנסות'} עם תאריך עתידי (${upPie.length}). ייכנסו לגרף ביום שלהן</span></div>` : ''}
     </div>
     <div class="card">
       <h3>${ic('chart')} מגמה חודשית<span class="sp"></span><span class="muted small">6 חודשים</span></h3>
@@ -274,13 +277,15 @@ function turnoverCard(to) {
     <div class="big num">${fmt(to.ytd)} <span class="muted small" style="font-weight:400">מתוך ${fmtR(to.ceiling)}</span></div>
     <div class="bar ${to.state}" style="margin-top:10px"><i style="width:${pp * 100}%;opacity:.28"></i><i style="width:${p * 100}%"></i></div>
     <div class="row"><span>נשאר עד התקרה: <b class="num" style="color:var(--text)">${fmtR(Math.max(0, to.left))}</b></span><span>צפי לסוף השנה: <b class="num" style="color:${to.projection > to.ceiling ? 'var(--red)' : 'var(--text)'}">${fmtR(to.projection)}</b></span></div>
+    ${to.upcoming ? `<div class="row"><span><span class="badge warn">צפוי</span> הכנסות עסקיות עם תאריך עתידי: <b class="num" style="color:var(--text)">${fmtR(to.upcoming)}</b>. ייספרו במחזור ביום שלהן</span></div>` : ''}
     <div class="src">נספרות הכנסות עסקיות לפני הוצאות (מחזור, לא רווח). תקרה ${to.year === 2026 ? '2026' : ''}: ${fmtR(to.ceiling)} לפי <a href="${CONFIG.turnover.sourceUrl}" target="_blank" rel="noopener">${esc(CONFIG.turnover.sourceLabel)}</a>. ניתן לעדכן בהגדרות.</div></div>`;
 }
 function budgetRow(b) {
   const c = b.cat; const pct = b.pct == null ? 0 : Math.min(1, b.pct);
   const badge = b.state === 'over' ? `<span class="badge over">חריגה ${fmtR(b.spent - b.budget)}</span>` : b.state === 'mid' ? `<span class="badge warn">${Math.round(b.pct * 100)}%</span>` : b.budget ? `<span class="badge">${Math.round(b.pct * 100)}%</span>` : '';
   return `<div class="budget-row"><div class="hd"><span class="cat-ic" style="background:${c.color}22;color:${c.color}">${esc(c.icon)}</span><span class="nm">${esc(c.name)}</span>${badge}<span class="amt num">${fmtR(b.spent)}${b.budget ? ' / ' + fmtR(b.budget) : ''}</span></div>
-    ${b.budget ? `<div class="bar ${b.state}"><i style="width:${pct * 100}%"></i></div><div class="ft"><span>${b.state === 'over' ? 'עברת את התקציב' : 'נשאר ' + fmtR(b.budget - b.spent)}</span><span>${M.monthSummary(S.txs, S.recurring, S.month).daysLeft ? M.monthSummary(S.txs, S.recurring, S.month).daysLeft + ' ימים לסוף החודש' : ''}</span></div>` : ''}</div>`;
+    ${b.budget ? `<div class="bar ${b.state}">${b.upcoming ? `<i style="width:${Math.min(1, (b.spent + b.upcoming) / b.budget) * 100}%;opacity:.28"></i>` : ''}<i style="width:${pct * 100}%"></i></div><div class="ft"><span>${b.state === 'over' ? 'עברת את התקציב' : 'נשאר ' + fmtR(b.budget - b.spent)}</span><span>${M.monthSummary(S.txs, S.recurring, S.month).daysLeft ? M.monthSummary(S.txs, S.recurring, S.month).daysLeft + ' ימים לסוף החודש' : ''}</span></div>` : ''}
+    ${b.upcoming ? `<div class="ft"><span class="exp-amt">עוד ${fmtR(b.upcoming)} צפוי (תאריך עתידי)</span></div>` : ''}</div>`;
 }
 
 // ---------------------------------------------------------------- transactions
@@ -294,7 +299,10 @@ function txList() {
 function viewTx() {
   const f = S.filters; const { list, planned } = txList();
   const catOpts = `<option value="all">כל הקטגוריות</option>` + ['expense', 'income'].map(k => `<optgroup label="${k === 'expense' ? 'הוצאות' : 'הכנסות'}">${S.cats.filter(c => c.kind === k).map(c => `<option value="${c.id}" ${f.cat === c.id ? 'selected' : ''}>${esc(c.icon)} ${esc(c.name)}</option>`).join('')}</optgroup>`).join('');
-  const inc = list.filter(t => t.kind === 'income').reduce((a, t) => a + +t.amount, 0), exp = list.filter(t => t.kind === 'expense').reduce((a, t) => a + +t.amount, 0);
+  // v7: totals are money already in / out; future-dated rows (and recurring plans shown in the list) are summed as expected
+  const today = M.todayStr(), act = M.actualOnly(list, today), ahead = [...M.upcomingOnly(list, today), ...planned];
+  const sk = (l, k) => M.round2(l.filter(t => t.kind === k).reduce((a, t) => a + +t.amount, 0));
+  const inc = sk(act, 'income'), exp = sk(act, 'expense'), expNet = M.round2(sk(ahead, 'income') - sk(ahead, 'expense'));
   const groups = {}; for (const t of [...planned, ...list].sort((a, b) => b.date.localeCompare(a.date))) (groups[t.date] ||= []).push(t);
   const chip = (key, val, label) => `<button class="chip ${f[key] === val ? 'on' : ''}" data-f="${key}" data-v="${val}">${label}</button>`;
   return `<div class="filters">
@@ -303,16 +311,16 @@ function viewTx() {
         ${chip('kind', 'all', 'הכל')}${chip('kind', 'expense', 'הוצאות')}${chip('kind', 'income', 'הכנסות')}
         <select class="chip ${f.cat !== 'all' ? 'on' : ''}" id="fCat">${catOpts}</select>
         ${chip('receipt', 'all', 'כל הקבלות')}${chip('receipt', 'yes', 'עם קבלה')}${chip('receipt', 'no', 'בלי קבלה')}</div>
-      <div class="sum-strip"><span>${list.length} תנועות</span><span>הכנסות <b class="num pos">${fmtR(inc)}</b></span><span>הוצאות <b class="num neg">${fmtR(exp)}</b></span><span>מאזן <b class="num">${fmtR(inc - exp)}</b></span></div>
+      <div class="sum-strip"><span>${list.length} תנועות</span><span>הכנסות <b class="num pos">${fmtR(inc)}</b></span><span>הוצאות <b class="num neg">${fmtR(exp)}</b></span><span>מאזן <b class="num">${fmtR(inc - exp)}</b></span>${ahead.length ? `<span class="exp-sum">צפוי <b class="num">${expNet >= 0 ? '+' : ''}${fmtR(expNet)}</b></span>` : ''}</div>
     </div>
     ${Object.keys(groups).length ? Object.entries(groups).map(([d, l]) => `<div class="tx-day"><span>${dayLabel(d)}</span></div>${l.map(txRow).join('')}`).join('') : `<div class="card empty">לא נמצאו תנועות. לחץ על + כדי להוסיף.</div>`}`;
 }
 function txRow(t) {
-  const c = cat(t.category_id);
-  return `<button class="tx ${t.planned ? 'planned' : ''} ${!t.planned && S.store.isPending(t.id) ? 'pending' : ''}" data-tx="${t.id}">
+  const c = cat(t.category_id), up = M.isUpcoming(t); // recorded row with a future date: expected, still a real editable row
+  return `<button class="tx ${t.planned ? 'planned' : ''} ${up ? 'upcoming' : ''} ${!t.planned && S.store.isPending(t.id) ? 'pending' : ''}" data-tx="${t.id}">
     <span class="cat-ic" style="background:${c ? c.color : '#6f6a62'}22;color:${c ? c.color : '#a39c90'}">${esc(c ? c.icon : '•')}</span>
     <span class="mid"><span class="t1">${esc(t.title || c?.name || KIND[t.kind])}</span>
-      <span class="t2">${t.planned ? '<span class="badge warn">צפוי</span>' : ''}${c ? esc(c.name) : ''}${t.scope === 'business' ? ' <span class="badge biz">עסקי</span>' : ''}${t.recurring_id && !t.planned ? ` <span class="badge rec">${ic('repeat')}חוזר</span>` : ''}<span class="pend-b"><span class="p-on">שומר…</span><span class="p-off">ממתין לחיבור</span></span>${t.receipt_path ? `<span class="rc">${ic('receipt').replace('class="i"', 'class="i" style="width:14px;height:14px"')}</span>` : ''}</span></span>
+      <span class="t2">${t.planned || up ? '<span class="badge warn">צפוי</span>' : ''}${c ? esc(c.name) : ''}${t.scope === 'business' ? ' <span class="badge biz">עסקי</span>' : ''}${t.recurring_id && !t.planned ? ` <span class="badge rec">${ic('repeat')}חוזר</span>` : ''}<span class="pend-b"><span class="p-on">שומר…</span><span class="p-off">ממתין לחיבור</span></span>${t.receipt_path ? `<span class="rc">${ic('receipt').replace('class="i"', 'class="i" style="width:14px;height:14px"')}</span>` : ''}</span></span>
     <span class="amt num ${t.kind === 'income' ? 'in' : ''}">${t.kind === 'income' ? '+' : '-'}${fmt(t.amount)}</span><span class="edit-hint" aria-hidden="true">${ic('edit')}</span></button>`;
 }
 
@@ -621,9 +629,10 @@ function viewReports() {
 }
 function yearTable(y) {
   const t = M.trend(M.byScope(S.txs, S.scope), `${y}-12`, 12);
-  const rows = t.filter(m => m.income || m.expense);
+  const rows = t.filter(m => m.income || m.expense || m.expIncome || m.expExpense);
   if (!rows.length) return '<div class="empty">אין נתונים לשנה הזאת</div>';
-  return rows.map(m => `<div class="row-item"><div class="mid">${monthName(m.key)}</div><span class="num pos small">${fmtR(m.income)}</span><span class="num neg small">${fmtR(m.expense)}</span><b class="num" style="min-width:80px;text-align:left">${fmtR(m.net)}</b></div>`).join('');
+  const expB = m => { const n = M.round2(m.expIncome - m.expExpense); return m.expIncome || m.expExpense ? ` <span class="badge warn">צפוי ${n >= 0 ? '+' : ''}${fmtR(n)}</span>` : ''; };
+  return rows.map(m => `<div class="row-item"><div class="mid">${monthName(m.key)}${expB(m)}</div><span class="num pos small">${fmtR(m.income)}</span><span class="num neg small">${fmtR(m.expense)}</span><b class="num" style="min-width:80px;text-align:left">${fmtR(m.net)}</b></div>`).join('');
 }
 function reportSelection() {
   const p = $('#rpPeriod').value, sc = $('#rpScope').value, y = S.month.slice(0, 4);
@@ -1066,7 +1075,7 @@ async function openReportViewer(sel, name) {
     st('מעצב את העמודים…');
     if (document.fonts?.load) await Promise.all(['400 14px Heebo', '600 14px Heebo', '700 14px Heebo', '800 14px Heebo'].map(f => document.fonts.load(f, 'אבג abc 123').catch(() => {})));
     await document.fonts?.ready;
-    const pages = await buildReport({ host: build, list: sel.list, cats: S.cats, fmt, business: S.settings.businessName || 'Studio Image', owner: S.store.mode === 'cloud' ? S.user.email : '', info, turnovers, receipts, includeReceipts: inclRc, savings: savingsFor(sel) });
+    const pages = await buildReport({ host: build, list: sel.list, cats: S.cats, fmt, business: S.settings.businessName || 'Studio Image', owner: S.store.mode === 'cloud' ? S.user.email : '', info, turnovers, receipts, includeReceipts: inclRc, savings: savingsFor(sel), today: M.todayStr() });
     const box = $('#rvPages', ov); box.innerHTML = '';
     const imgs = await renderPages(pages, { scale: isMobile() ? 1.8 : 2, onPage: (pg, i, n) => { urls.push(pg.url); st(`מצייר עמוד ${i + 1} מתוך ${n}…`); const im = new Image(); im.src = pg.url; im.alt = `עמוד ${i + 1} מתוך ${n}`; im.className = 'rv-pg'; box.appendChild(im); } });
     build.remove();

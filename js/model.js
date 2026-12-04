@@ -56,14 +56,24 @@ export function plannedFor(recurring, txs, key, today = todayStr()) {
 
 export const byScope = (list, scope) => scope === 'all' ? list : list.filter(t => t.scope === scope);
 
+/** v7: a RECORDED transaction whose date is still ahead (date > today) is expected money, not money already in hand / already spent.
+ *  Derived from the date only (no stored flag): on its day it automatically counts as actual. Virtual recurring plans are not "upcoming". */
+export const isUpcoming = (t, today = todayStr()) => !t.planned && t.date > today;
+export const actualOnly = (list, today = todayStr()) => list.filter(t => !isUpcoming(t, today));
+export const upcomingOnly = (list, today = todayStr()) => list.filter(t => isUpcoming(t, today));
+const sumKind = (l, k) => round2(l.filter(t => t.kind === k).reduce((a, t) => a + +t.amount, 0));
+
 /** `sav` (optional, from savings.monthAllocation): money set aside for savings goals. It is an allocation, NOT an expense:
  *  income/expense/net/projected stay as they were; `left` = projected - net savings (deposits - withdrawals) - automatic deposits still ahead. */
 export function monthSummary(txs, recurring, key, scope = 'all', today = todayStr(), sav = null) {
-  const list = byScope(txs.filter(t => monthKey(t.date) === key), scope);
-  const planned = byScope(plannedFor(recurring, txs, key, today), scope);
-  const sum = (l, k) => round2(l.filter(t => t.kind === k).reduce((a, t) => a + +t.amount, 0));
-  const income = sum(list, 'income'), expense = sum(list, 'expense');
-  const plannedIncome = sum(planned, 'income'), plannedExpense = sum(planned, 'expense');
+  const list = byScope(txs.filter(t => monthKey(t.date) === key), scope);           // every recorded row of the month (for the lists)
+  const actual = actualOnly(list, today), upcoming = upcomingOnly(list, today);       // v7: future-dated rows are expected, not actual
+  const planned = byScope(plannedFor(recurring, txs, key, today), scope);             // recurring occurrences not recorded yet (no double count)
+  const sum = sumKind;
+  const income = sum(actual, 'income'), expense = sum(actual, 'expense');
+  const upcomingIncome = sum(upcoming, 'income'), upcomingExpense = sum(upcoming, 'expense');
+  // "expected" = recurring plans still ahead + recorded rows with a future date. Moving money from actual to expected keeps `projected` / `left` unchanged.
+  const plannedIncome = round2(sum(planned, 'income') + upcomingIncome), plannedExpense = round2(sum(planned, 'expense') + upcomingExpense);
   const net = round2(income - expense);
   const projected = round2(net + plannedIncome - plannedExpense);
   const saved = sav ? round2(sav.net) : 0, plannedSaved = sav ? round2(sav.plannedAmount) : 0;
@@ -72,7 +82,7 @@ export function monthSummary(txs, recurring, key, scope = 'all', today = todaySt
   const dim = daysInMonth(y, m);
   const isCurrent = key === monthKey(today);
   const daysLeft = isCurrent ? dim - +today.slice(8, 10) + 1 : (key > monthKey(today) ? dim : 0);
-  return { key, list, planned, income, expense, net, plannedIncome, plannedExpense, projected, daysLeft, saved, plannedSaved, left, perDay: daysLeft > 0 ? Math.max(0, left) / daysLeft : 0, isCurrent };
+  return { key, list, actual, upcoming, upcomingIncome, upcomingExpense, planned, income, expense, net, plannedIncome, plannedExpense, projected, daysLeft, saved, plannedSaved, left, perDay: daysLeft > 0 ? Math.max(0, left) / daysLeft : 0, isCurrent };
 }
 
 export function byCategory(list, cats, kind) {
@@ -87,30 +97,36 @@ export function byCategory(list, cats, kind) {
   return [...map.values()].sort((a, b) => b.total - a.total);
 }
 
-export function trend(txs, endKey, n = 6, scope = 'all') {
+/** income / expense / net = actual (date <= today); expIncome / expExpense = recorded rows with a future date (shown as expected). */
+export function trend(txs, endKey, n = 6, scope = 'all', today = todayStr()) {
   const keys = monthRange(addMonths(endKey, -(n - 1)), endKey);
   const list = byScope(txs, scope);
   return keys.map(k => {
     const l = list.filter(t => monthKey(t.date) === k);
-    const income = round2(l.filter(t => t.kind === 'income').reduce((a, t) => a + +t.amount, 0));
-    const expense = round2(l.filter(t => t.kind === 'expense').reduce((a, t) => a + +t.amount, 0));
-    return { key: k, income, expense, net: round2(income - expense) };
+    const a = actualOnly(l, today), u = upcomingOnly(l, today);
+    const income = sumKind(a, 'income'), expense = sumKind(a, 'expense');
+    return { key: k, income, expense, net: round2(income - expense), expIncome: sumKind(u, 'income'), expExpense: sumKind(u, 'expense') };
   });
 }
 
-export function budgets(txs, cats, key, scope = 'all') {
-  const list = byScope(txs.filter(t => monthKey(t.date) === key && t.kind === 'expense'), scope);
+/** spent = already spent (date <= today); upcoming = future-dated expenses in the category this month (expected, not spent yet). */
+export function budgets(txs, cats, key, scope = 'all', today = todayStr()) {
+  const all = byScope(txs.filter(t => monthKey(t.date) === key && t.kind === 'expense'), scope);
+  const list = actualOnly(all, today), later = upcomingOnly(all, today);
   return cats.filter(c => c.kind === 'expense' && !c.archived).map(c => {
     const spent = round2(list.filter(t => t.category_id === c.id).reduce((a, t) => a + +t.amount, 0));
+    const upcoming = round2(later.filter(t => t.category_id === c.id).reduce((a, t) => a + +t.amount, 0));
     const budget = c.monthly_budget == null ? null : +c.monthly_budget;
     const pct = budget ? spent / budget : null;
-    return { cat: c, spent, budget, pct, state: pct == null ? 'none' : pct > 1 ? 'over' : pct >= .8 ? 'mid' : 'ok' };
+    return { cat: c, spent, upcoming, budget, pct, state: pct == null ? 'none' : pct > 1 ? 'over' : pct >= .8 ? 'mid' : 'ok' };
   }).sort((a, b) => (b.pct ?? -1) - (a.pct ?? -1) || b.spent - a.spent);
 }
 
 /** Osek patur: business income (turnover, before expenses) in a calendar year + straight-line projection. */
+/** v7: business income with a future date is not turnover made yet: it is reported separately as `upcoming` and is NOT in ytd / projection. */
 export function turnover(txs, year, ceiling, today = todayStr()) {
-  const ytd = round2(txs.filter(t => t.kind === 'income' && t.scope === 'business' && t.date.startsWith(String(year))).reduce((a, t) => a + +t.amount, 0));
+  const biz = txs.filter(t => t.kind === 'income' && t.scope === 'business' && t.date.startsWith(String(year)));
+  const ytd = sumKind(actualOnly(biz, today), 'income'), upcoming = sumKind(upcomingOnly(biz, today), 'income');
   const yNow = +today.slice(0, 4);
   let projection = ytd;
   if (year === yNow) {
@@ -119,7 +135,7 @@ export function turnover(txs, year, ceiling, today = todayStr()) {
     projection = round2(ytd / day * days);
   }
   const pct = ceiling ? ytd / ceiling : 0;
-  return { year, ytd, ceiling, left: round2(ceiling - ytd), pct, projection, projPct: ceiling ? projection / ceiling : 0, state: pct >= 1 ? 'over' : (pct >= .85 || projection > ceiling) ? 'mid' : 'ok' };
+  return { year, ytd, upcoming, ceiling, left: round2(ceiling - ytd), pct, projection, projPct: ceiling ? projection / ceiling : 0, state: pct >= 1 ? 'over' : (pct >= .85 || projection > ceiling) ? 'mid' : 'ok' };
 }
 
 export function filterTx(txs, f, cats) {

@@ -12,7 +12,7 @@ export function ruleTips(S, fmt) {
   const avgInc = prev.length ? prev.reduce((a, m) => a + m.income, 0) / prev.length : 0;
   const add = (level, icon, title, text) => tips.push({ level, icon, title, text });
 
-  if (!sm.income && !sm.expense && !sm.planned.length) { add('info', '✦', 'בוא נתחיל', 'הוסף כמה הכנסות והוצאות של החודש, וכאן יופיעו טיפים שמבוססים על הנתונים שלך.'); return tips; }
+  if (!sm.income && !sm.expense && !sm.planned.length && !sm.upcoming.length) { add('info', '✦', 'בוא נתחיל', 'הוסף כמה הכנסות והוצאות של החודש, וכאן יופיעו טיפים שמבוססים על הנתונים שלך.'); return tips; }
 
   // savings rate
   const inc = sm.income + sm.plannedIncome, exp = sm.expense + sm.plannedExpense;
@@ -34,14 +34,14 @@ export function ruleTips(S, fmt) {
   if (avgExp > 0 && sm.isCurrent && sm.expense > avgExp) add('warn', '↗', 'עברת את ממוצע ההוצאות כבר עכשיו', `הוצאת ${fmt(sm.expense)} החודש, יותר מהממוצע החודשי (${fmt(avgExp)}), ועוד לא נגמר החודש.`);
   if (avgInc > 0 && sm.isCurrent === false && sm.income < avgInc * 0.75) add('info', '↘', 'חודש חלש בהכנסות', `ההכנסות נמוכות ב-${Math.round((1 - sm.income / avgInc) * 100)}% מהממוצע. לעסק עונתי כמו צילום כדאי לבנות כרית מהחודשים החזקים.`);
   // top category
-  const top = byCategory(sm.list, cats, 'expense')[0];
+  const top = byCategory(sm.actual, cats, 'expense')[0];
   if (top && sm.expense > 0 && top.total / sm.expense > 0.35) add('info', '◕', `${top.name} = ${Math.round(top.total / sm.expense * 100)}% מההוצאות`, 'זו הקטגוריה הגדולה ביותר החודש. בדיקה של ספקים או חבילות בקטגוריה הזאת תחסוך הכי הרבה.');
   // subscriptions
   const subs = recurring.filter(r => r.active && r.kind === 'expense');
   const subsTotal = subs.reduce((a, r) => a + +r.amount, 0);
   if (subs.length >= 3) add('info', '↻', `${subs.length} חיובים קבועים: ${fmt(subsTotal)} בחודש`, 'פעם ברבעון כדאי לעבור על המנויים ולבטל את מה שלא בשימוש. זה ' + fmt(subsTotal * 12) + ' בשנה.');
   // business: receipts + profit + taxes
-  const bizExp = sm.list.filter(t => t.scope === 'business' && t.kind === 'expense');
+  const bizExp = sm.actual.filter(t => t.scope === 'business' && t.kind === 'expense');
   const noRc = bizExp.filter(t => !t.receipt_path);
   if (noRc.length) add('warn', '🧾', `${noRc.length} הוצאות עסקיות בלי קבלה`, 'רואה החשבון יכול להכיר בהוצאה רק עם קבלה. צלם את הקבלה עכשיו, לפני שהיא הולכת לאיבוד.');
   const bizSm = monthSummary(txs, recurring, month, 'business');
@@ -72,8 +72,8 @@ export function aggregatesForAI(S) {
   return {
     month, scope, currency: 'ILS', business_type: S.user?.email === CONFIG.ownerEmail ? 'סטודיו לצילום, עוסק פטור בישראל' : 'אדם פרטי שייתכן שיש לו גם עסק קטן בישראל (למשל עוסק פטור)',
     this_month: { income: r(sm.income), expense: r(sm.expense), planned_income: r(sm.plannedIncome), planned_expense: r(sm.plannedExpense), projected_end_balance: r(sm.projected), days_left: sm.daysLeft },
-    expenses_by_category: byCategory(sm.list, cats, 'expense').map(c => ({ category: c.name, total: r(c.total) })),
-    income_by_category: byCategory(sm.list, cats, 'income').map(c => ({ category: c.name, total: r(c.total) })),
+    expenses_by_category: byCategory(sm.actual, cats, 'expense').map(c => ({ category: c.name, total: r(c.total) })),
+    income_by_category: byCategory(sm.actual, cats, 'income').map(c => ({ category: c.name, total: r(c.total) })),
     budgets: budgets(txs, cats, month, scope).filter(b => b.budget).map(b => ({ category: b.cat.name, budget: r(b.budget), spent: r(b.spent) })),
     last_6_months: trend(txs, month, 6, scope).map(m => ({ month: m.key, income: r(m.income), expense: r(m.expense) })),
     business_vs_personal: ['business', 'personal'].map(s => { const x = monthSummary(txs, recurring, month, s); return { scope: s, income: r(x.income), expense: r(x.expense) }; }),
