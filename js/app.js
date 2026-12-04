@@ -576,17 +576,17 @@ function openRecForm(r = null) {
     <div class="kind-seg"><button data-k="expense" class="${r.kind === 'expense' ? 'on' : ''}">הוצאה</button><button data-k="income" class="${r.kind === 'income' ? 'on' : ''}">הכנסה</button></div>
     <div class="amount-box"><span>₪</span><input id="rAmt" inputmode="decimal" placeholder="0" value="${r.amount ?? ''}"></div>
     <div class="field"><label>שם</label><input class="inp" id="rTitle" value="${esc(r.title || '')}" placeholder="למשל: שכירות סטודיו"></div>
-    <div class="field"><label>קטגוריה</label><div class="cat-pick" id="rCats"></div><div class="cat-add" id="rCatAdd" hidden></div></div>
+    <div class="field"><label>קטגוריה</label><div class="cat-pick" id="rCats"></div></div>
     <div class="two-col"><div class="field"><label>יום בחודש</label><input class="inp" id="rDay" type="number" min="1" max="31" value="${r.day_of_month}"></div>
       <div class="field"><label>עסקי / פרטי</label><div class="seg" id="rScope" style="height:48px"><button data-s="business" class="${r.scope === 'business' ? 'on' : ''}" style="flex:1">עסקי</button><button data-s="personal" class="${r.scope === 'personal' ? 'on' : ''}" style="flex:1">פרטי</button></div></div></div>
     <div class="two-col"><div class="field"><label>מתחיל מחודש</label><input class="inp" id="rStart" type="month" value="${M.monthKey(r.start_month || S.month)}"></div>
       <div class="field"><label>עד חודש (לא חובה)</label><input class="inp" id="rEnd" type="month" value="${r.end_month ? M.monthKey(r.end_month) : ''}"></div></div>
     <div class="field"><label>הערות</label><input class="inp" id="rNotes" value="${esc(r.notes || '')}"></div>
     <div class="sheet-actions">${!isNew ? `<button class="btn danger" id="rDel">${ic('trash')}</button>` : ''}<button class="btn gold" id="rSave">שמירה</button></div>`);
-  const drawCats = () => $('#rCats').innerHTML = S.cats.filter(c => c.kind === r.kind && !c.archived).map(c => `<button type="button" data-c="${c.id}" class="${r.category_id === c.id ? 'on' : ''}" style="--c:${c.color}">${esc(c.icon)} ${esc(c.name)}</button>`).join('') + `<button type="button" class="cat-new" data-new>+ קטגוריה חדשה</button>`;
+  const drawCats = () => { $('#rCats').innerHTML = `<button type="button" class="cat-new" data-new>+ קטגוריה חדשה</button><div class="cat-add" id="rCatAdd" hidden></div>` + S.cats.filter(c => c.kind === r.kind && !c.archived).map(c => `<button type="button" data-c="${c.id}" class="${r.category_id === c.id ? 'on' : ''}" style="--c:${c.color}">${esc(c.icon)} ${esc(c.name)}</button>`).join(''); };
   const newCat = catAdder('#rCatAdd', '#rCats', () => r.kind, c => { r.category_id = c.id; drawCats(); });
   drawCats();
-  $$('.kind-seg button').forEach(b => b.onclick = () => { r.kind = b.dataset.k; r.category_id = null; newCat.close(); $$('.kind-seg button').forEach(x => x.classList.toggle('on', x === b)); drawCats(); });
+  $$('.kind-seg button').forEach(b => b.onclick = () => { r.kind = b.dataset.k; r.category_id = null; newCat.close(); $$('.kind-seg button').forEach(x => x.classList.toggle('on', x === b)); drawCats(); keepKindVisible(); });
   $('#rCats').onclick = e => { if (e.target.closest('[data-new]')) return newCat.toggle(); const b = e.target.closest('[data-c]'); if (!b) return; r.category_id = b.dataset.c; drawCats(); };
   $$('#rScope button').forEach(b => b.onclick = () => { r.scope = b.dataset.s; $$('#rScope button').forEach(x => x.classList.toggle('on', x === b)); });
   $('#rSave').onclick = async () => {
@@ -647,7 +647,7 @@ function openTxForm(t = null) {
     <div class="kind-seg"><button data-k="expense" class="${t.kind === 'expense' ? 'on' : ''}">הוצאה</button><button data-k="income" class="${t.kind === 'income' ? 'on' : ''}">הכנסה</button></div>
     <div class="amount-box"><span>₪</span><input id="fAmt" inputmode="decimal" placeholder="0" value="${t.amount ?? ''}" autocomplete="off"></div>
     <div class="field"><label>תיאור</label><input class="inp" id="fTitle" value="${esc(t.title || '')}" placeholder="למשל: צילומי חתונה – משפחת כהן" autocomplete="off"></div>
-    <div class="field"><label>קטגוריה</label><div class="cat-pick" id="fCats"></div><div class="cat-add" id="fCatAdd" hidden></div></div>
+    <div class="field"><label>קטגוריה</label><div class="cat-pick" id="fCats"></div></div>
     <div class="two-col"><div class="field"><label>תאריך</label><input class="inp" type="date" id="fDate" value="${t.date}"></div>
       <div class="field"><label>עסקי / פרטי</label><div class="seg" id="fScope" style="height:48px"><button data-s="business" class="${t.scope === 'business' ? 'on' : ''}" style="flex:1">עסקי</button><button data-s="personal" class="${t.scope === 'personal' ? 'on' : ''}" style="flex:1">פרטי</button></div></div></div>
     <div class="field"><label>אמצעי תשלום</label><select class="inp" id="fPay"><option value="">—</option>${PAY.map(p => `<option ${t.payment_method === p ? 'selected' : ''}>${p}</option>`).join('')}</select></div>
@@ -657,7 +657,7 @@ function openTxForm(t = null) {
     <label class="rec-toggle" for="fRec"><span class="rt-txt"><b>${ic('repeat')} חוזר כל חודש</b><span class="dim small" id="fRecHint"></span></span><input type="checkbox" id="fRec" class="sw-input" ${linked ? 'checked' : ''}><span class="switch-ui" aria-hidden="true"></span></label>
     ${linked ? `<label class="check small" id="fRecUpdWrap"><input type="checkbox" id="fRecUpd" checked> לעדכן את הסכום והפרטים גם בחודשים הבאים</label>` : ''}
     <div class="sheet-actions">${!isNew ? `<button class="btn danger" id="fDel" aria-label="מחיקה">${ic('trash')}</button>` : ''}<button class="btn gold" id="fSave">${isNew ? 'הוספה' : 'שמירה'}</button></div>`);
-  const drawCats = () => $('#fCats').innerHTML = S.cats.filter(c => c.kind === t.kind && !c.archived).map(c => `<button type="button" data-c="${c.id}" class="${t.category_id === c.id ? 'on' : ''}" style="--c:${c.color}">${esc(c.icon)} ${esc(c.name)}</button>`).join('') + `<button type="button" class="cat-new" data-new>+ קטגוריה חדשה</button>`;
+  const drawCats = () => { $('#fCats').innerHTML = `<button type="button" class="cat-new" data-new>+ קטגוריה חדשה</button><div class="cat-add" id="fCatAdd" hidden></div>` + S.cats.filter(c => c.kind === t.kind && !c.archived).map(c => `<button type="button" data-c="${c.id}" class="${t.category_id === c.id ? 'on' : ''}" style="--c:${c.color}">${esc(c.icon)} ${esc(c.name)}</button>`).join(''); };
   const newCat = catAdder('#fCatAdd', '#fCats', () => t.kind, c => { t.category_id = c.id; drawCats(); });
   const drawRc = async () => {
     const box = $('#rcBox');
@@ -676,14 +676,14 @@ function openTxForm(t = null) {
   const onFile = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; if (f.size > 25 * 1024 * 1024) return toast('הקובץ גדול מדי'); file = await compressImage(f); removeReceipt = false; drawRc(); };
   $('#fCam').onchange = onFile; $('#fFile').onchange = onFile;
   drawCats(); drawRc();
-  $$('.kind-seg button').forEach(b => b.onclick = () => { t.kind = b.dataset.k; t.category_id = null; newCat.close(); $$('.kind-seg button').forEach(x => x.classList.toggle('on', x === b)); drawCats(); });
+  $$('.kind-seg button').forEach(b => b.onclick = () => { t.kind = b.dataset.k; t.category_id = null; newCat.close(); $$('.kind-seg button').forEach(x => x.classList.toggle('on', x === b)); drawCats(); keepKindVisible(); });
   $('#fCats').onclick = e => { if (e.target.closest('[data-new]')) return newCat.toggle(); const b = e.target.closest('[data-c]'); if (!b) return; t.category_id = t.category_id === b.dataset.c ? null : b.dataset.c; drawCats(); };
   $$('#fScope button').forEach(b => b.onclick = () => { t.scope = b.dataset.s; $$('#fScope button').forEach(x => x.classList.toggle('on', x === b)); });
   const recHint = () => { const on = $('#fRec').checked, d = +($('#fDate').value || t.date).slice(8, 10);
     $('#fRecHint').textContent = on ? `יירשם אוטומטית ב-${d} בכל חודש${linked ? '' : ', החל מהחודש של התאריך'}` : linked ? 'כיבוי יפסיק את החזרה מהחודש הזה והלאה' : 'כבוי: תנועה חד-פעמית';
     $('#fRecUpdWrap')?.classList.toggle('hidden', !on); };
   $('#fRec').onchange = recHint; $('#fDate').onchange = recHint; recHint();
-  if (isNew) setTimeout(() => $('#fAmt')?.focus(), 250);
+  if (isNew) setTimeout(() => { try { $('#fAmt')?.focus({ preventScroll: true }); } catch { $('#fAmt')?.focus(); } keepKindVisible(); }, 250);
   $('#fSave').onclick = async () => {
     const amount = +String($('#fAmt').value).replace(/[^\d.]/g, '');
     if (!(amount > 0)) return toast('הזן סכום'); if (!$('#fDate').value) return toast('בחר תאריך');
@@ -843,12 +843,14 @@ function catStatus(r) {
   const n = r.cat.name;
   return r.status === 'new' ? `הקטגוריה "${n}" נוספה ונשמרה ✓` : r.status === 'restored' ? `הקטגוריה "${n}" הייתה מוסתרת – שחזרתי ובחרתי אותה` : `הקטגוריה "${n}" כבר קיימת – בחרתי אותה`;
 }
-function showCatStatus(_host, r) {
-  const note = $('.sheet-note'); if (!note || !r) return;
+function showCatStatus(host, r) {
+  host = host || $('.sheet-body .cat-add');
+  if (!host || !r) return;
   const text = catStatus(r);
-  note.hidden = false; note.textContent = text; note.classList.add('ok');
-  clearTimeout(note._t);
-  note._t = setTimeout(() => { if (note.textContent === text) { note.hidden = true; note.textContent = ''; note.classList.remove('ok'); } }, 3200);
+  host.hidden = false;
+  host.innerHTML = `<div class="cat-add-msg ok" role="status">${esc(text)}</div>`;
+  clearTimeout(host._t);
+  host._t = setTimeout(() => { if (host.querySelector('.cat-add-msg.ok')?.textContent === text) { host.hidden = true; host.innerHTML = ''; } }, 3200);
 }
 /** If iOS/WebKit scrolled the focused field, pull the income/expense switch back into view. */
 function keepKindVisible(body) {
@@ -876,6 +878,7 @@ function revealInSheet(el) {
 /** Inline "new category" input (name + confirm / cancel) rendered into `host`; no native prompt. */
 function catInput(host, getKind, { onDone, onCancel }) {
   host.hidden = false;
+  host.closest('.sheet-body')?.classList.add('cat-composing');
   host.innerHTML = `<div class="cat-add-row"><input class="inp" maxlength="60" placeholder="שם הקטגוריה החדשה" autocomplete="off" enterkeyhint="done" aria-label="שם הקטגוריה החדשה"><button type="button" class="btn gold sm" data-ok>הוספה</button><button type="button" class="btn sm" data-no aria-label="ביטול">✕</button></div><div class="cat-add-msg small" role="status"></div>`;
   const inp = host.querySelector('input'), msg = host.querySelector('.cat-add-msg'), ok = host.querySelector('[data-ok]');
   let busy = false;
@@ -903,8 +906,8 @@ function catInput(host, getKind, { onDone, onCancel }) {
 function catAdder(addSel, chipsSel, getKind, onPick) {
   const host = () => $(addSel);
   const mark = on => $(chipsSel)?.querySelector('[data-new]')?.classList.toggle('open', on);
-  const close = () => { const h = host(); if (!h) return; h.hidden = true; h.innerHTML = ''; mark(false); };
-  const open = () => { catInput(host(), getKind, { onDone: r => { close(); showCatStatus(null, r); onPick(r.cat); }, onCancel: close }); mark(true); };
+  const close = () => { const h = host(); if (!h) return; h.hidden = true; h.innerHTML = ''; h.closest('.sheet-body')?.classList.remove('cat-composing'); mark(false); };
+  const open = () => { catInput(host(), getKind, { onDone: r => { close(); onPick(r.cat); showCatStatus(host(), r); }, onCancel: close }); mark(true); };
   return { close, toggle: () => host().hidden ? open() : close() };
 }
 function openCategories() {
@@ -958,12 +961,14 @@ function sheet(html, { wide, stacked } = {}) {
   const head = document.createElement('div'); head.className = 'sheet-head';
   head.append(sh.querySelector('.grab')); if (title) head.append(title);
   sh.insertBefore(head, body);
-  const note = document.createElement('div'); note.className = 'sheet-note'; note.hidden = true; note.setAttribute('role', 'status');
-  sh.insertBefore(note, body);
   if (actions) sh.appendChild(actions);   // footer sits below the scroller, never over the chips
   sh.scrollTo = (...a) => body.scrollTo(...a); // older helpers that scrolled .sheet still work
   ov.addEventListener('click', e => { if (e.target === ov || e.target.closest('[data-close]')) ov.remove(); });
   $('#host').appendChild(ov); document.body.style.overflow = 'hidden';
+  const clampKind = () => keepKindVisible(body);
+  requestAnimationFrame(clampKind);
+  sh.addEventListener('animationend', clampKind, { once: true });
+
   $$('body > .toast').forEach(t => t.remove()); // stale toasts from a just-closed sheet shouldn't cover the new form
   new MutationObserver(() => { if (!$('.overlay')) document.body.style.overflow = ''; }).observe($('#host'), { childList: true });
   return ov;

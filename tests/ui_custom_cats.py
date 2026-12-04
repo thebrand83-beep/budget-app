@@ -36,7 +36,7 @@ async def main():
         pg.on('dialog', lambda d: (log.append('NATIVE DIALOG: ' + d.message), asyncio.ensure_future(d.dismiss())))
         tap = (lambda sel: pg.locator(sel).first.tap()) if MOBILE else (lambda sel: pg.locator(sel).first.click())
         async def server(): await drain(); return await pg.evaluate(SERVER)
-        async def toast(): return await pg.evaluate("[...document.querySelectorAll('.toast, .cat-add-msg, .sheet-note')].map(x=>x.textContent).join(' | ')")
+        async def toast(): return await pg.evaluate("[...document.querySelectorAll('.toast, .cat-add-msg')].map(x=>x.textContent).join(' | ')")
         async def drain(ms=60000): await pg.wait_for_function("window.__budget?.store?.status?.pending === 0", timeout=ms); await pg.wait_for_timeout(300)
         async def goto_view(v): await tap(f'{"#bnav" if MOBILE else "#tabs"} [data-view="{v}"]'); await pg.wait_for_timeout(600)
         async def reload():
@@ -67,9 +67,29 @@ async def main():
                        chip: {t: Math.round(c.top), b: Math.round(c.bottom)}, foot: {t: Math.round(f.top), b: Math.round(f.bottom)} };
             }""", {'prefix': prefix, 'scroll': scroll})
         async def assert_chip_clear(prefix, label):
-            r = await chip_vs_footer(prefix, scroll=True)
+            r = await chip_vs_footer(prefix, scroll=False)
             check(r.get('ok'), label, r)
             return r
+        async def composer_clear(prefix='f'):
+            """The open name field must not cover any chip, and every chip (including the add chip and the last row) must stay fully visible."""
+            return await pg.evaluate("""(prefix) => {
+              const field = document.querySelector('#' + prefix + 'CatAdd');
+              const body = document.querySelector('.sheet-body');
+              const foot = document.querySelector('.sheet-actions');
+              if (!field || field.hidden) return { ok: false, why: 'no field' };
+              const a = field.getBoundingClientRect();
+              const floor = foot ? foot.getBoundingClientRect().top : innerHeight;
+              const ceiling = body ? body.getBoundingClientRect().top : 0;
+              const hits = [], clipped = [];
+              for (const chip of document.querySelectorAll('#' + prefix + 'Cats > button')) {
+                const b = chip.getBoundingClientRect(), name = chip.textContent.trim();
+                const ov = a.bottom > b.top + 1 && a.top < b.bottom - 1 && a.right > b.left + 1 && a.left < b.right - 1;
+                if (ov) hits.push(name);
+                if (!(b.height > 4 && b.top >= ceiling - 2 && b.bottom <= floor + 2)) clipped.push(name);
+              }
+              return { ok: !hits.length && !clipped.length, hits, clipped,
+                       field: { t: Math.round(a.top), b: Math.round(a.bottom) }, floor: Math.round(floor) };
+            }""", prefix)
 
 
         async def kind_switch_clear():
@@ -79,7 +99,6 @@ async def main():
               const body = document.querySelector('.sheet-body');
               const foot = document.querySelector('.sheet-actions');
               const headEl = document.querySelector('.sheet-head');
-              const noteEl = document.querySelector('.sheet-note:not([hidden])');
               const h2 = document.querySelector('.sheet h2');
               if (!sw || !body) return { ok: false, why: 'missing' };
               const s = sw.getBoundingClientRect(), b = body.getBoundingClientRect();
@@ -87,7 +106,6 @@ async def main():
               let ceiling = b.top;
               const head = headEl ? headEl.getBoundingClientRect() : (h2 ? h2.getBoundingClientRect() : null);
               if (head) ceiling = Math.max(ceiling, head.bottom);
-              if (noteEl && !noteEl.hidden && noteEl.textContent.trim()) ceiling = Math.max(ceiling, noteEl.getBoundingClientRect().bottom);
               const coveredByTitle = !!(head && s.top < Math.min(head.bottom, b.top) - 2 && s.bottom > head.top + 1);
               const fullyVisible = s.height > 8 && s.top >= b.top - 2 && s.bottom <= floor + 2;
               return { ok: fullyVisible && !coveredByTitle, coveredByTitle, fullyVisible,
@@ -151,7 +169,7 @@ async def main():
         async def add_cat(prefix, name):   # prefix 'f' (transaction form) or 'r' (recurring form)
             await tap(f'#{prefix}Cats [data-new]'); await pg.wait_for_selector(f'#{prefix}CatAdd input', state='visible')
             await pg.fill(f'#{prefix}CatAdd input', name); await tap(f'#{prefix}CatAdd [data-ok]')
-            await pg.wait_for_function("""() => [...document.querySelectorAll('.sheet-note, .cat-add-msg, .toast')].some(e => /נוספה|כבר קיימת|שחזרתי/.test(e.textContent))""", timeout=5000)
+            await pg.wait_for_function("""() => [...document.querySelectorAll('.cat-add-msg, .toast')].some(e => /נוספה|כבר קיימת|שחזרתי/.test(e.textContent))""", timeout=5000)
             await pg.wait_for_timeout(200)
         async def save_tx(title, amount):
             await pg.fill('#fAmt', str(amount)); await pg.fill('#fTitle', title); await tap('#fSave')
@@ -169,14 +187,10 @@ async def main():
         # 1) transaction form: chip is last, dashed/distinct, opens an inline input (no native dialog)
         await open_tx()
         check(await pg.locator('#fCats [data-new]').count() == 1, 'transaction form has the "+ קטגוריה חדשה" chip')
-        check(await pg.evaluate("(() => { const k = [...document.querySelectorAll('#fCats button')]; return k[k.length - 1].hasAttribute('data-new'); })()"), 'the new-category chip is the last chip')
+        check(await pg.evaluate("(() => { const k = [...document.querySelectorAll('#fCats > button')]; return k[0] && k[0].hasAttribute('data-new'); })()"), 'the new-category chip is the first chip')
         check(await pg.is_hidden('#fCatAdd'), 'inline input is hidden until the chip is tapped')
-        r0 = await chip_vs_footer('f', scroll=False)
-        if not r0.get('ok'):
-            await assert_chip_clear('f', 'first open: after a short scroll the add-chip clears the footer')
-            await shot('1b-chip-scrolled-clear')
-        else:
-            check(True, 'first open: add-chip is fully above the footer without scrolling')
+        check((await kind_switch_clear()).get('ok'), 'first open: income/expense switch is fully visible at the opening scroll', await kind_switch_clear())
+        check((await chip_vs_footer('f', scroll=False)).get('ok'), 'first open: add-chip is fully above the footer without scrolling', await chip_vs_footer('f', scroll=False))
         await shot('1-picker-with-new-chip')
         fd = await field_clears_footer('#fDate'); check(fd.get('ok'), 'date field can be scrolled fully above the footer', fd)
         fs = await field_clears_footer('#fScope'); check(fs.get('ok'), 'business/personal switch can be scrolled fully above the footer', fs)
@@ -188,6 +202,7 @@ async def main():
         check(await in_view('#fCatAdd input') and await no_overflow(), 'inline input fits the sheet (no horizontal overflow)')
         check((await kind_switch_clear()).get('ok'), 'after opening the inline input, the income/expense switch is fully visible (not under the title)', await kind_switch_clear())
         check((await messages_clear()).get('ok'), 'opening the input does not put a message over the title, switch or chips', await messages_clear())
+        check((await composer_clear('f')).get('ok'), 'transaction: the name field does not cover any chip, and every chip stays fully visible', await composer_clear('f'))
         await shot('2-inline-name-field')
         # empty name: nothing saved
         await tap('#fCatAdd [data-ok]'); await pg.wait_for_function("document.querySelector('#fCatAdd .cat-add-msg')?.textContent", timeout=5000)
@@ -200,11 +215,12 @@ async def main():
         # real one
         NAME = 'ציוד מיוחד'
         await add_cat('f', NAME)
-        check(await pg.is_hidden('#fCatAdd'), 'input closes after confirm')
+        check(await pg.locator('#fCatAdd input').count() == 0, 'name field closes after confirm')
         sel = await selected('#fCats'); check(len(sel) == 1 and NAME in sel[0], 'new category is selected immediately', sel)
         check('נוספה' in await toast(), 'inline status says it was added', await toast())
         check((await kind_switch_clear()).get('ok'), 'after adding a category, the income/expense switch is still fully visible', await kind_switch_clear())
         check((await messages_clear()).get('ok'), 'the added-category message does not cover the title, switch or chips', await messages_clear())
+        check((await chip_vs_footer('f', scroll=False)).get('ok'), 'after adding, with the confirmation visible, the add-chip is fully above the footer without scrolling', await chip_vs_footer('f', scroll=False))
         await shot('3-new-category-selected')
         await save_tx('בדיקה-קטגוריה-חדשה', 77)
         sv = await server(); mine = [c for c in sv['cats'] if c['name'] == NAME]
@@ -213,15 +229,10 @@ async def main():
         check(len(tx) == 1 and mine and tx[0]['category_id'] == mine[0]['id'], 'saved transaction points at the new category')
         # reopen: still there; not selected by default; expense only
         await open_tx(); ch = await chips('#fCats'); check(any(NAME in c for c in ch), 'reopened form lists the custom category', ch)
-        check((await kind_switch_clear()).get('ok'), 'reopened form: income/expense switch is fully visible', await kind_switch_clear())
+        check((await kind_switch_clear()).get('ok'), 'reopened form: income/expense switch is fully visible at the opening scroll', await kind_switch_clear())
         check((await messages_clear()).get('ok'), 'reopened form: no message covers the title, switch or chips', await messages_clear())
+        check((await chip_vs_footer('f', scroll=False)).get('ok'), 'reopened form: add-chip is fully above the footer at the opening scroll (no scrolling)', await chip_vs_footer('f', scroll=False))
         await shot('4-reopened-category-still-there')
-        r4 = await chip_vs_footer('f', scroll=False)
-        if not r4.get('ok'):
-            await assert_chip_clear('f', 'reopened form: after a short scroll the add-chip clears the footer')
-            await shot('4b-chip-scrolled-clear')
-        else:
-            check(True, 'reopened form: add-chip is fully above the footer without scrolling')
         await tap(f'#fCats button[data-c]:has-text("{NAME}")'); sel = await selected('#fCats'); check(len(sel) == 1 and NAME in sel[0], 'can pick it again')
         await tap('.kind-seg button[data-k="income"]'); ch = await chips('#fCats'); check(not any(NAME in c for c in ch), 'expense category is not offered under income')
         # kind switch closes an open input and the category is created for the NEW kind
@@ -267,6 +278,7 @@ async def main():
         await pg.wait_for_timeout(300)
         check((await kind_switch_clear()).get('ok'), 'recurring: after opening the inline input, the income/expense switch is fully visible', await kind_switch_clear())
         check((await messages_clear()).get('ok'), 'recurring: no message covers the title, switch or chips', await messages_clear())
+        check((await composer_clear('r')).get('ok'), 'recurring: the name field does not cover any chip, and every chip stays fully visible', await composer_clear('r'))
         await shot('5-recurring-inline-field')
         await tap('#rCatAdd [data-ok]'); check(len((await server())['cats']) == before, 'recurring: empty name saves nothing')
         RN = 'מנוי מיוחד'; await pg.fill('#rCatAdd input', RN); await pg.press('#rCatAdd input', 'Enter'); await pg.wait_for_timeout(500)   # Enter confirms (and must not save the sheet)
