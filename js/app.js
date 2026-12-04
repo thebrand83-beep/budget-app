@@ -571,17 +571,18 @@ function openRecForm(r = null) {
     <div class="kind-seg"><button data-k="expense" class="${r.kind === 'expense' ? 'on' : ''}">הוצאה</button><button data-k="income" class="${r.kind === 'income' ? 'on' : ''}">הכנסה</button></div>
     <div class="amount-box"><span>₪</span><input id="rAmt" inputmode="decimal" placeholder="0" value="${r.amount ?? ''}"></div>
     <div class="field"><label>שם</label><input class="inp" id="rTitle" value="${esc(r.title || '')}" placeholder="למשל: שכירות סטודיו"></div>
-    <div class="field"><label>קטגוריה</label><div class="cat-pick" id="rCats"></div></div>
+    <div class="field"><label>קטגוריה</label><div class="cat-pick" id="rCats"></div><div class="cat-add" id="rCatAdd" hidden></div></div>
     <div class="two-col"><div class="field"><label>יום בחודש</label><input class="inp" id="rDay" type="number" min="1" max="31" value="${r.day_of_month}"></div>
       <div class="field"><label>עסקי / פרטי</label><div class="seg" id="rScope" style="height:48px"><button data-s="business" class="${r.scope === 'business' ? 'on' : ''}" style="flex:1">עסקי</button><button data-s="personal" class="${r.scope === 'personal' ? 'on' : ''}" style="flex:1">פרטי</button></div></div></div>
     <div class="two-col"><div class="field"><label>מתחיל מחודש</label><input class="inp" id="rStart" type="month" value="${M.monthKey(r.start_month || S.month)}"></div>
       <div class="field"><label>עד חודש (לא חובה)</label><input class="inp" id="rEnd" type="month" value="${r.end_month ? M.monthKey(r.end_month) : ''}"></div></div>
     <div class="field"><label>הערות</label><input class="inp" id="rNotes" value="${esc(r.notes || '')}"></div>
     <div class="sheet-actions">${!isNew ? `<button class="btn danger" id="rDel">${ic('trash')}</button>` : ''}<button class="btn gold" id="rSave">שמירה</button></div>`);
-  const drawCats = () => $('#rCats').innerHTML = S.cats.filter(c => c.kind === r.kind && !c.archived).map(c => `<button data-c="${c.id}" class="${r.category_id === c.id ? 'on' : ''}" style="--c:${c.color}">${esc(c.icon)} ${esc(c.name)}</button>`).join('');
+  const drawCats = () => $('#rCats').innerHTML = S.cats.filter(c => c.kind === r.kind && !c.archived).map(c => `<button type="button" data-c="${c.id}" class="${r.category_id === c.id ? 'on' : ''}" style="--c:${c.color}">${esc(c.icon)} ${esc(c.name)}</button>`).join('') + `<button type="button" class="cat-new" data-new>+ קטגוריה חדשה</button>`;
+  const newCat = catAdder('#rCatAdd', '#rCats', () => r.kind, c => { r.category_id = c.id; drawCats(); });
   drawCats();
-  $$('.kind-seg button').forEach(b => b.onclick = () => { r.kind = b.dataset.k; r.category_id = null; $$('.kind-seg button').forEach(x => x.classList.toggle('on', x === b)); drawCats(); });
-  $('#rCats').onclick = e => { const b = e.target.closest('[data-c]'); if (!b) return; r.category_id = b.dataset.c; drawCats(); };
+  $$('.kind-seg button').forEach(b => b.onclick = () => { r.kind = b.dataset.k; r.category_id = null; newCat.close(); $$('.kind-seg button').forEach(x => x.classList.toggle('on', x === b)); drawCats(); });
+  $('#rCats').onclick = e => { if (e.target.closest('[data-new]')) return newCat.toggle(); const b = e.target.closest('[data-c]'); if (!b) return; r.category_id = b.dataset.c; drawCats(); };
   $$('#rScope button').forEach(b => b.onclick = () => { r.scope = b.dataset.s; $$('#rScope button').forEach(x => x.classList.toggle('on', x === b)); });
   $('#rSave').onclick = async () => {
     const amount = +$('#rAmt').value.replace(/[^\d.]/g, ''); const title = $('#rTitle').value.trim();
@@ -641,7 +642,7 @@ function openTxForm(t = null) {
     <div class="kind-seg"><button data-k="expense" class="${t.kind === 'expense' ? 'on' : ''}">הוצאה</button><button data-k="income" class="${t.kind === 'income' ? 'on' : ''}">הכנסה</button></div>
     <div class="amount-box"><span>₪</span><input id="fAmt" inputmode="decimal" placeholder="0" value="${t.amount ?? ''}" autocomplete="off"></div>
     <div class="field"><label>תיאור</label><input class="inp" id="fTitle" value="${esc(t.title || '')}" placeholder="למשל: צילומי חתונה – משפחת כהן" autocomplete="off"></div>
-    <div class="field"><label>קטגוריה</label><div class="cat-pick" id="fCats"></div></div>
+    <div class="field"><label>קטגוריה</label><div class="cat-pick" id="fCats"></div><div class="cat-add" id="fCatAdd" hidden></div></div>
     <div class="two-col"><div class="field"><label>תאריך</label><input class="inp" type="date" id="fDate" value="${t.date}"></div>
       <div class="field"><label>עסקי / פרטי</label><div class="seg" id="fScope" style="height:48px"><button data-s="business" class="${t.scope === 'business' ? 'on' : ''}" style="flex:1">עסקי</button><button data-s="personal" class="${t.scope === 'personal' ? 'on' : ''}" style="flex:1">פרטי</button></div></div></div>
     <div class="field"><label>אמצעי תשלום</label><select class="inp" id="fPay"><option value="">—</option>${PAY.map(p => `<option ${t.payment_method === p ? 'selected' : ''}>${p}</option>`).join('')}</select></div>
@@ -651,7 +652,8 @@ function openTxForm(t = null) {
     <label class="rec-toggle" for="fRec"><span class="rt-txt"><b>${ic('repeat')} חוזר כל חודש</b><span class="dim small" id="fRecHint"></span></span><input type="checkbox" id="fRec" class="sw-input" ${linked ? 'checked' : ''}><span class="switch-ui" aria-hidden="true"></span></label>
     ${linked ? `<label class="check small" id="fRecUpdWrap"><input type="checkbox" id="fRecUpd" checked> לעדכן את הסכום והפרטים גם בחודשים הבאים</label>` : ''}
     <div class="sheet-actions">${!isNew ? `<button class="btn danger" id="fDel" aria-label="מחיקה">${ic('trash')}</button>` : ''}<button class="btn gold" id="fSave">${isNew ? 'הוספה' : 'שמירה'}</button></div>`);
-  const drawCats = () => $('#fCats').innerHTML = S.cats.filter(c => c.kind === t.kind && !c.archived).map(c => `<button data-c="${c.id}" class="${t.category_id === c.id ? 'on' : ''}" style="--c:${c.color}">${esc(c.icon)} ${esc(c.name)}</button>`).join('');
+  const drawCats = () => $('#fCats').innerHTML = S.cats.filter(c => c.kind === t.kind && !c.archived).map(c => `<button type="button" data-c="${c.id}" class="${t.category_id === c.id ? 'on' : ''}" style="--c:${c.color}">${esc(c.icon)} ${esc(c.name)}</button>`).join('') + `<button type="button" class="cat-new" data-new>+ קטגוריה חדשה</button>`;
+  const newCat = catAdder('#fCatAdd', '#fCats', () => t.kind, c => { t.category_id = c.id; drawCats(); });
   const drawRc = async () => {
     const box = $('#rcBox');
     const pick = `<button class="btn sm" id="rcCam">${ic('camera')} צילום</button><button class="btn sm" id="rcFile">${ic('clip')} קובץ / PDF</button>`;
@@ -669,8 +671,8 @@ function openTxForm(t = null) {
   const onFile = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; if (f.size > 25 * 1024 * 1024) return toast('הקובץ גדול מדי'); file = await compressImage(f); removeReceipt = false; drawRc(); };
   $('#fCam').onchange = onFile; $('#fFile').onchange = onFile;
   drawCats(); drawRc();
-  $$('.kind-seg button').forEach(b => b.onclick = () => { t.kind = b.dataset.k; t.category_id = null; $$('.kind-seg button').forEach(x => x.classList.toggle('on', x === b)); drawCats(); });
-  $('#fCats').onclick = e => { const b = e.target.closest('[data-c]'); if (!b) return; t.category_id = t.category_id === b.dataset.c ? null : b.dataset.c; drawCats(); };
+  $$('.kind-seg button').forEach(b => b.onclick = () => { t.kind = b.dataset.k; t.category_id = null; newCat.close(); $$('.kind-seg button').forEach(x => x.classList.toggle('on', x === b)); drawCats(); });
+  $('#fCats').onclick = e => { if (e.target.closest('[data-new]')) return newCat.toggle(); const b = e.target.closest('[data-c]'); if (!b) return; t.category_id = t.category_id === b.dataset.c ? null : b.dataset.c; drawCats(); };
   $$('#fScope button').forEach(b => b.onclick = () => { t.scope = b.dataset.s; $$('#fScope button').forEach(x => x.classList.toggle('on', x === b)); });
   const recHint = () => { const on = $('#fRec').checked, d = +($('#fDate').value || t.date).slice(8, 10);
     $('#fRecHint').textContent = on ? `יירשם אוטומטית ב-${d} בכל חודש${linked ? '' : ', החל מהחודש של התאריך'}` : linked ? 'כיבוי יפסיק את החזרה מהחודש הזה והלאה' : 'כבוי: תנועה חד-פעמית';
@@ -814,20 +816,78 @@ function openSettings(recovery = false) {
   $('#sCats').onclick = () => openCategories();
 }
 const PALETTE = ['#d4af6a', '#5fd39a', '#7aa7ff', '#ff8a91', '#f1b649', '#c38bff', '#4fd1d9', '#ff9f5a', '#9be7c0', '#e9a3c9', '#a3b6c9', '#b08d57'];
+// ---- user-made categories ------------------------------------------------------------------------
+const catKey = n => String(n || '').replace(/\s+/g, ' ').trim().toLowerCase();
+/** Create a category for the current user (cloud + offline outbox through the store). Never makes a duplicate of
+ *  (kind, name): an existing one is returned as-is, an archived one is restored. -> { cat, status: 'new' | 'exists' | 'restored' } or null for an empty name. */
+async function addCustomCategory(rawName, kind) {
+  const name = String(rawName || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+  if (!name) return null;
+  const ex = S.cats.find(c => c.kind === kind && catKey(c.name) === catKey(name));
+  if (ex) {
+    if (!ex.archived) return { cat: ex, status: 'exists' };
+    Object.assign(ex, await S.store.saveCategory({ ...ex, archived: false }));
+    return { cat: ex, status: 'restored' };
+  }
+  const sort = S.cats.filter(c => c.kind === kind).reduce((m, c) => Math.max(m, c.sort || 0), -1) + 1;
+  const c = await S.store.saveCategory({ id: uuid(), name, kind, color: PALETTE[S.cats.length % PALETTE.length], icon: '•', sort });
+  S.cats.push(c);
+  return { cat: c, status: 'new' };
+}
+const catToast = r => toast(r.status === 'new' ? `הקטגוריה "${r.cat.name}" נוספה ונשמרה ✓` : r.status === 'restored' ? `הקטגוריה "${r.cat.name}" הייתה מוסתרת – שחזרתי ובחרתי אותה` : `הקטגוריה "${r.cat.name}" כבר קיימת – בחרתי אותה`);
+/** Inline "new category" input (name + confirm / cancel) rendered into `host`; no native prompt. */
+function catInput(host, getKind, { onDone, onCancel }) {
+  host.hidden = false;
+  host.innerHTML = `<div class="cat-add-row"><input class="inp" maxlength="60" placeholder="שם הקטגוריה החדשה" autocomplete="off" enterkeyhint="done" aria-label="שם הקטגוריה החדשה"><button type="button" class="btn gold sm" data-ok>הוספה</button><button type="button" class="btn sm" data-no aria-label="ביטול">✕</button></div><div class="cat-add-msg small" role="status"></div>`;
+  const inp = host.querySelector('input'), msg = host.querySelector('.cat-add-msg'), ok = host.querySelector('[data-ok]');
+  let busy = false;
+  const confirm = async () => {
+    if (busy) return;
+    if (!inp.value.trim()) { msg.textContent = 'הזן שם לקטגוריה'; inp.focus(); return; }
+    busy = true; ok.disabled = true;
+    try { const r = await addCustomCategory(inp.value, getKind()); if (r) { catToast(r); onDone(r); } }
+    catch (e) { msg.textContent = errMsg(e); busy = false; ok.disabled = false; }
+  };
+  ok.onclick = confirm; host.querySelector('[data-no]').onclick = onCancel;
+  inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); confirm(); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onCancel(); } };
+  inp.oninput = () => { msg.textContent = ''; };
+  inp.focus(); setTimeout(() => inp.scrollIntoView?.({ block: 'center', behavior: 'smooth' }), 250);
+}
+/** Wires the "+ קטגוריה חדשה" chip of a category picker: toggle() opens / closes the inline input, close() on kind change. */
+function catAdder(addSel, chipsSel, getKind, onPick) {
+  const host = () => $(addSel);
+  const mark = on => $(chipsSel)?.querySelector('[data-new]')?.classList.toggle('open', on);
+  const close = () => { const h = host(); if (!h) return; h.hidden = true; h.innerHTML = ''; mark(false); };
+  const open = () => { catInput(host(), getKind, { onDone: r => { close(); onPick(r.cat); }, onCancel: close }); mark(true); };
+  return { close, toggle: () => host().hidden ? open() : close() };
+}
 function openCategories() {
   const draw = () => sheet(`<h2>${ic('tag')} קטגוריות<span class="sp"></span><button class="icon-btn" data-close>${ic('x')}</button></h2>
     ${['expense', 'income'].map(k => `<div class="lbl2" style="margin-top:8px">${k === 'expense' ? 'הוצאות' : 'הכנסות'}</div>${S.cats.filter(c => c.kind === k).map(c => `<div class="row-item" style="${c.archived ? 'opacity:.45' : ''}">
       <input class="inp" style="width:52px;text-align:center;padding:0" maxlength="4" data-ci="${c.id}" value="${esc(c.icon)}">
       <input class="inp" data-cn="${c.id}" value="${esc(c.name)}"><input type="color" data-cc="${c.id}" value="${c.color}" style="width:42px;height:42px;border:0;background:none">
       <button class="btn sm" data-ca="${c.id}">${c.archived ? 'החזר' : 'הסתר'}</button></div>`).join('')}
-      <button class="btn sm" data-add="${k}" style="margin-top:8px">${ic('plus')} קטגוריה</button>`).join('')}
+      <button class="btn sm" data-add="${k}" style="margin-top:8px">${ic('plus')} קטגוריה חדשה</button><div class="cat-add" hidden></div>`).join('')}
     <div class="sheet-actions"><button class="btn gold" id="cSave">שמירה</button></div>`);
   draw();
+  /** Saves name / icon / colour edits typed into the rows (also before the list is redrawn, so nothing typed is lost). */
+  const flushEdits = async () => {
+    for (const c of S.cats) {
+      const ne = $(`[data-cn="${c.id}"]`); if (!ne) continue;
+      const n = ne.value.trim(), i = $(`[data-ci="${c.id}"]`).value.trim() || '•', col = $(`[data-cc="${c.id}"]`).value;
+      if (n && (n !== c.name || i !== c.icon || col !== c.color)) Object.assign(c, await S.store.saveCategory({ ...c, name: n, icon: i, color: col }));
+    }
+  };
   const bind = () => {
-    $$('[data-add]').forEach(b => b.onclick = async () => { const name = prompt('שם הקטגוריה'); if (!name) return; try { const c = await S.store.saveCategory({ id: uuid(), name: name.trim().slice(0, 60), kind: b.dataset.add, color: PALETTE[S.cats.length % PALETTE.length], icon: '•', sort: S.cats.length }); S.cats.push(c); draw(); bind(); } catch (e) { toast(errMsg(e)); } });
-    $$('[data-ca]').forEach(b => b.onclick = async () => { const c = cat(b.dataset.ca); try { Object.assign(c, await S.store.saveCategory({ ...c, archived: !c.archived })); draw(); bind(); } catch (e) { toast(errMsg(e)); } });
+    $$('[data-add]').forEach(b => b.onclick = () => {
+      const k = b.dataset.add, host = b.nextElementSibling;
+      const close = () => { host.hidden = true; host.innerHTML = ''; b.hidden = false; };
+      b.hidden = true;
+      catInput(host, () => k, { onDone: async () => { try { await flushEdits(); } catch (e) { toast(errMsg(e)); } draw(); bind(); }, onCancel: close });
+    });
+    $$('[data-ca]').forEach(b => b.onclick = async () => { const c = cat(b.dataset.ca); try { await flushEdits(); Object.assign(c, await S.store.saveCategory({ ...c, archived: !c.archived })); draw(); bind(); } catch (e) { toast(errMsg(e)); } });
     $('#cSave').onclick = async () => {
-      try { for (const c of S.cats) { const n = $(`[data-cn="${c.id}"]`).value.trim(), i = $(`[data-ci="${c.id}"]`).value.trim() || '•', col = $(`[data-cc="${c.id}"]`).value; if (n && (n !== c.name || i !== c.icon || col !== c.color)) Object.assign(c, await S.store.saveCategory({ ...c, name: n, icon: i, color: col })); } closeSheet(); toast('נשמר ✓'); render(); } catch (e) { toast(errMsg(e)); }
+      try { await flushEdits(); closeSheet(); toast('נשמר ✓'); render(); } catch (e) { toast(errMsg(e)); }
     };
   };
   bind();

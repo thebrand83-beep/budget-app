@@ -223,6 +223,12 @@ select.inp option{background:#15151b}
 .cat-pick{display:flex;flex-wrap:wrap;gap:6px}
 .cat-pick button{padding:7px 12px;border-radius:99px;border:1px solid var(--line);font-size:.84rem;color:var(--muted);display:flex;gap:6px;align-items:center}
 .cat-pick button.on{color:var(--text);border-color:var(--c,var(--gold));background:color-mix(in srgb,var(--c,#d4af6a) 18%,transparent)}
+.cat-pick button.cat-new{border:1.5px dashed rgba(212,175,106,.6);color:var(--gold);background:transparent;font-weight:600}
+.cat-pick button.cat-new:hover,.cat-pick button.cat-new.open{background:rgba(212,175,106,.1);border-color:var(--gold)}
+.cat-add{margin-top:10px;padding:10px;border-radius:15px;border:1px solid var(--line2);background:rgba(212,175,106,.05)}
+.cat-add[hidden]{display:none}
+.cat-add-row{display:flex;gap:8px;align-items:center}.cat-add-row .inp{flex:1;min-width:0;height:42px;font-size:16px}
+.cat-add-row .btn{flex:none}.cat-add-msg{min-height:0;color:#ff9aa0;margin-top:0}.cat-add-msg:not(:empty){margin-top:6px}
 .receipt-box{border:1.5px dashed var(--line2);border-radius:15px;padding:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .receipt-box .thumb{width:62px;height:62px;border-radius:11px;object-fit:cover;background:#222;display:grid;place-items:center;color:var(--gold);font-size:.8rem;font-weight:700;overflow:hidden}
 .receipt-box .thumb img{width:100%;height:100%;object-fit:cover}
