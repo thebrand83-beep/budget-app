@@ -71,7 +71,7 @@ async def main():
             check(r.get('ok'), label, r)
             return r
         async def composer_clear(prefix='f'):
-            """The open name field must not cover any chip, and every chip (including the add chip and the last row) must stay fully visible."""
+            """The open name field must not cover any chip. The add chip must stay fully visible; later chips may sit below the footer."""
             return await pg.evaluate("""(prefix) => {
               const field = document.querySelector('#' + prefix + 'CatAdd');
               const body = document.querySelector('.sheet-body');
@@ -80,15 +80,31 @@ async def main():
               const a = field.getBoundingClientRect();
               const floor = foot ? foot.getBoundingClientRect().top : innerHeight;
               const ceiling = body ? body.getBoundingClientRect().top : 0;
-              const hits = [], clipped = [];
+              const hits = [], clippedAdd = [];
               for (const chip of document.querySelectorAll('#' + prefix + 'Cats > button')) {
                 const b = chip.getBoundingClientRect(), name = chip.textContent.trim();
                 const ov = a.bottom > b.top + 1 && a.top < b.bottom - 1 && a.right > b.left + 1 && a.left < b.right - 1;
                 if (ov) hits.push(name);
-                if (!(b.height > 4 && b.top >= ceiling - 2 && b.bottom <= floor + 2)) clipped.push(name);
+                if (chip.hasAttribute('data-new') && !(b.height > 4 && b.top >= ceiling - 2 && b.bottom <= floor + 2)) clippedAdd.push(name);
               }
-              return { ok: !hits.length && !clipped.length, hits, clipped,
+              return { ok: !hits.length && !clippedAdd.length, hits, clippedAdd,
                        field: { t: Math.round(a.top), b: Math.round(a.bottom) }, floor: Math.round(floor) };
+            }""", prefix)
+
+        async def title_visible(prefix='f'):
+            """#fTitle / #rTitle must stay on screen (not display:none) while the new-category name field is open."""
+            return await pg.evaluate("""(prefix) => {
+              const el = document.querySelector(prefix === 'f' ? '#fTitle' : '#rTitle');
+              if (!el) return { ok: false, why: 'missing' };
+              const field = el.closest('.field');
+              const cs = getComputedStyle(el), fcs = field ? getComputedStyle(field) : null;
+              const r = el.getBoundingClientRect();
+              const hidden = el.hidden || cs.display === 'none' || cs.visibility === 'hidden'
+                || !!(fcs && (fcs.display === 'none' || fcs.visibility === 'hidden'));
+              const boxed = r.width > 8 && r.height > 8;
+              return { ok: !hidden && boxed, hidden, boxed, display: cs.display,
+                       fieldDisplay: fcs && fcs.display,
+                       r: { t: Math.round(r.top), b: Math.round(r.bottom), h: Math.round(r.height) } };
             }""", prefix)
 
 
@@ -202,7 +218,8 @@ async def main():
         check(await in_view('#fCatAdd input') and await no_overflow(), 'inline input fits the sheet (no horizontal overflow)')
         check((await kind_switch_clear()).get('ok'), 'after opening the inline input, the income/expense switch is fully visible (not under the title)', await kind_switch_clear())
         check((await messages_clear()).get('ok'), 'opening the input does not put a message over the title, switch or chips', await messages_clear())
-        check((await composer_clear('f')).get('ok'), 'transaction: the name field does not cover any chip, and every chip stays fully visible', await composer_clear('f'))
+        check((await composer_clear('f')).get('ok'), 'transaction: the name field does not cover any chip, and the add chip stays fully visible', await composer_clear('f'))
+        check((await title_visible('f')).get('ok'), 'transaction: the description field stays visible while the name field is open', await title_visible('f'))
         await shot('2-inline-name-field')
         # empty name: nothing saved
         await tap('#fCatAdd [data-ok]'); await pg.wait_for_function("document.querySelector('#fCatAdd .cat-add-msg')?.textContent", timeout=5000)
@@ -278,7 +295,8 @@ async def main():
         await pg.wait_for_timeout(300)
         check((await kind_switch_clear()).get('ok'), 'recurring: after opening the inline input, the income/expense switch is fully visible', await kind_switch_clear())
         check((await messages_clear()).get('ok'), 'recurring: no message covers the title, switch or chips', await messages_clear())
-        check((await composer_clear('r')).get('ok'), 'recurring: the name field does not cover any chip, and every chip stays fully visible', await composer_clear('r'))
+        check((await composer_clear('r')).get('ok'), 'recurring: the name field does not cover any chip, and the add chip stays fully visible', await composer_clear('r'))
+        check((await title_visible('r')).get('ok'), 'recurring: the name field (#rTitle) stays visible while the new-category field is open', await title_visible('r'))
         await shot('5-recurring-inline-field')
         await tap('#rCatAdd [data-ok]'); check(len((await server())['cats']) == before, 'recurring: empty name saves nothing')
         RN = 'מנוי מיוחד'; await pg.fill('#rCatAdd input', RN); await pg.press('#rCatAdd input', 'Enter'); await pg.wait_for_timeout(500)   # Enter confirms (and must not save the sheet)

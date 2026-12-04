@@ -280,6 +280,8 @@ select.inp option{background:#15151b}
 .toast.toast-in-sheet{position:static;left:auto;top:auto;bottom:auto;transform:none;margin:0 -18px;max-width:none;width:auto;border-radius:0;border-left:0;border-right:0;box-shadow:none;flex:none;z-index:2}
 .cat-add-msg.ok{color:var(--gold2,#e4c37a)}
 .cat-add:not(:has(.cat-add-row)){border-color:transparent;background:transparent;padding:4px 2px}
+/* Status-only: sit above the chips so the add chip stays in the packed first row. */
+.cat-pick .cat-add:not(:has(.cat-add-row)){order:-1}
 @media(max-width:699px){
   .field{margin-bottom:7px}
   .field>label{margin-bottom:4px}
@@ -294,9 +296,6 @@ select.inp option{background:#15151b}
   .cat-add{margin-top:4px;padding:6px}
   .cat-pick .cat-add{margin-top:4px;margin-bottom:2px}
   .cat-add-row .inp{height:40px}
-  /* Free enough space that every chip stays visible above the footer while the name field is open. */
-  .sheet-body.cat-composing .field:has(#fTitle),
-  .sheet-body.cat-composing .field:has(#rTitle){display:none}
 }
 
 .spin{width:18px;height:18px;border:2px solid rgba(255,255,255,.2);border-top-color:var(--gold);border-radius:50%;animation:sp 1s linear infinite;display:inline-block}

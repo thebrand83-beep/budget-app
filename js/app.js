@@ -878,7 +878,6 @@ function revealInSheet(el) {
 /** Inline "new category" input (name + confirm / cancel) rendered into `host`; no native prompt. */
 function catInput(host, getKind, { onDone, onCancel }) {
   host.hidden = false;
-  host.closest('.sheet-body')?.classList.add('cat-composing');
   host.innerHTML = `<div class="cat-add-row"><input class="inp" maxlength="60" placeholder="שם הקטגוריה החדשה" autocomplete="off" enterkeyhint="done" aria-label="שם הקטגוריה החדשה"><button type="button" class="btn gold sm" data-ok>הוספה</button><button type="button" class="btn sm" data-no aria-label="ביטול">✕</button></div><div class="cat-add-msg small" role="status"></div>`;
   const inp = host.querySelector('input'), msg = host.querySelector('.cat-add-msg'), ok = host.querySelector('[data-ok]');
   let busy = false;
@@ -906,7 +905,7 @@ function catInput(host, getKind, { onDone, onCancel }) {
 function catAdder(addSel, chipsSel, getKind, onPick) {
   const host = () => $(addSel);
   const mark = on => $(chipsSel)?.querySelector('[data-new]')?.classList.toggle('open', on);
-  const close = () => { const h = host(); if (!h) return; h.hidden = true; h.innerHTML = ''; h.closest('.sheet-body')?.classList.remove('cat-composing'); mark(false); };
+  const close = () => { const h = host(); if (!h) return; h.hidden = true; h.innerHTML = ''; mark(false); };
   const open = () => { catInput(host(), getKind, { onDone: r => { close(); onPick(r.cat); showCatStatus(host(), r); }, onCancel: close }); mark(true); };
   return { close, toggle: () => host().hidden ? open() : close() };
 }
