@@ -27,7 +27,7 @@ const PAY = ['אשראי', 'העברה בנקאית', 'ביט / פייבוקס',
 const GKEY = 'budget.geminiKey';
 const APP_VERSION = document.querySelector('meta[name=app-version]')?.content || '1';
 
-function toast(msg, ms = 2600) { $$('.toast').forEach(x => x.remove()); const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; document.body.appendChild(t); setTimeout(() => t.remove(), ms); }
+function toast(msg, ms = 2600) { $$('.toast').forEach(x => x.remove()); const t = document.createElement('div'); t.className = 'toast' + ($('.overlay') ? ' toast-sheet' : ''); t.textContent = msg; document.body.appendChild(t); setTimeout(() => t.remove(), ms); }
 function errMsg(e) {
   const m = String(e?.message || e || '');
   if (/Invalid login credentials/i.test(m)) return 'מייל או סיסמה שגויים';
@@ -851,7 +851,7 @@ function catInput(host, getKind, { onDone, onCancel }) {
   ok.onclick = confirm; host.querySelector('[data-no]').onclick = onCancel;
   inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); confirm(); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onCancel(); } };
   inp.oninput = () => { msg.textContent = ''; };
-  inp.focus(); setTimeout(() => inp.scrollIntoView?.({ block: 'center', behavior: 'smooth' }), 250);
+  inp.focus(); setTimeout(() => inp.scrollIntoView?.({ block: 'nearest', behavior: 'auto' }), 250);
 }
 /** Wires the "+ קטגוריה חדשה" chip of a category picker: toggle() opens / closes the inline input, close() on kind change. */
 function catAdder(addSel, chipsSel, getKind, onPick) {
@@ -906,7 +906,13 @@ async function loadSample() {
 function sheet(html, { wide, stacked } = {}) {
   if (!stacked) closeSheet();
   const ov = document.createElement('div'); ov.className = 'overlay';
-  ov.innerHTML = `<div class="sheet ${wide ? 'wide' : ''}" role="dialog" aria-modal="true"><div class="grab"></div>${html}</div>`;
+  ov.innerHTML = `<div class="sheet ${wide ? 'wide' : ''}" role="dialog" aria-modal="true"><div class="grab"></div><div class="sheet-body">${html}</div></div>`;
+  const sh = ov.querySelector('.sheet'), body = ov.querySelector('.sheet-body');
+  const title = body.querySelector(':scope > h2'), actions = body.querySelector('.sheet-actions');
+  if (title) sh.insertBefore(title, body); // keep the heading visible while the form scrolls
+  if (actions) sh.appendChild(actions);   // footer sits below the scroller, never over the chips
+  sh.scrollTo = (...a) => body.scrollTo(...a); // older helpers that scrolled .sheet still work
+  $$('.toast').forEach(t => t.classList.add('toast-sheet')); // leftover toasts jump to the top, off the chips
   ov.addEventListener('click', e => { if (e.target === ov || e.target.closest('[data-close]')) ov.remove(); });
   $('#host').appendChild(ov); document.body.style.overflow = 'hidden';
   new MutationObserver(() => { if (!$('.overlay')) document.body.style.overflow = ''; }).observe($('#host'), { childList: true });
@@ -923,7 +929,7 @@ function ask(title, text, buttons = [{ k: 'ok', label: 'אישור', cls: 'gold'
     document.body.appendChild(ov);
   });
 }
-function closeSheet() { $('#host').innerHTML = ''; document.body.style.overflow = ''; }
+function closeSheet() { $('#host').innerHTML = ''; document.body.style.overflow = ''; $$('.toast.toast-sheet').forEach(t => t.classList.remove('toast-sheet')); }
 addEventListener('keydown', e => { if (e.key === 'Escape') { const a = $('.ask-ov'); if (a) return a.querySelector('[data-ask=""]').click(); const o = $$('#host .overlay').pop(); o?.remove(); } });
 
 // ---------------------------------------------------------------- view bindings

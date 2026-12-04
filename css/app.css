@@ -195,11 +195,14 @@ select.chip option{background:#15151b}
 
 /* sheet / modal */
 .overlay{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.6);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);display:flex;align-items:flex-end;justify-content:center;animation:fade .2s}
-.sheet{width:100%;max-width:560px;max-height:92vh;overflow:auto;background:var(--card-solid);border:1px solid var(--line2);border-bottom:0;border-radius:24px 24px 0 0;padding:8px 18px calc(18px + var(--safe-b));animation:up .3s var(--ease);box-shadow:0 -30px 80px -20px rgba(0,0,0,.8)}
+.sheet{width:100%;max-width:560px;max-height:92vh;max-height:96dvh;display:flex;flex-direction:column;overflow:hidden;background:var(--card-solid);border:1px solid var(--line2);border-bottom:0;border-radius:24px 24px 0 0;padding:8px 18px 0;animation:up .3s var(--ease);box-shadow:0 -30px 80px -20px rgba(0,0,0,.8)}
+.sheet-body{flex:1 1 auto;min-height:0;overflow:auto;-webkit-overflow-scrolling:touch;padding-bottom:12px}
+.sheet:not(:has(.sheet-actions)){padding-bottom:calc(18px + var(--safe-b))}
 .sheet .grab{width:44px;height:5px;border-radius:9px;background:rgba(255,255,255,.15);margin:6px auto 12px}
 .sheet h2{font-size:1.15rem;font-weight:700;margin-bottom:14px;display:flex;align-items:center;gap:10px}
 .sheet h2 .sp{flex:1}
-@media(min-width:700px){.overlay{align-items:center}.sheet{border-radius:24px;border-bottom:1px solid var(--line2);padding-bottom:20px}}
+@media(min-width:700px){.overlay{align-items:center}.sheet{border-radius:24px;border-bottom:1px solid var(--line2)}.sheet:not(:has(.sheet-actions)){padding-bottom:20px}.sheet-actions{padding-bottom:16px;border-radius:0 0 24px 24px}}
+@media(max-width:699px){.sheet{max-height:100vh;max-height:100dvh;border-radius:20px 20px 0 0}.sheet>h2{flex:none;margin-bottom:10px}}
 .sheet.wide{max-width:900px}
 @keyframes up{from{transform:translateY(40px);opacity:0}}
 @keyframes fade{from{opacity:0}}
@@ -235,7 +238,7 @@ select.inp option{background:#15151b}
 .receipt-box .meta{flex:1;min-width:120px;font-size:.84rem}
 .check{display:flex;align-items:center;gap:10px;font-size:.9rem;cursor:pointer;padding:6px 0}
 .check input{width:20px;height:20px;accent-color:var(--gold)}
-.sheet-actions{display:flex;gap:8px;margin-top:16px;position:sticky;bottom:-18px;background:linear-gradient(transparent,var(--card-solid) 30%);padding-top:14px}
+.sheet-actions{display:flex;gap:8px;flex:none;position:static;margin:0 -18px;padding:12px 18px calc(18px + var(--safe-b));background:var(--card-solid);border-top:1px solid var(--line);z-index:2}
 .sheet-actions .btn.gold{flex:1}
 
 /* viewer */
@@ -261,7 +264,9 @@ select.inp option{background:#15151b}
 .msg.ok{background:rgba(95,211,154,.08);color:#a8ecc8;border:1px solid rgba(95,211,154,.25)}
 
 /* toast */
-.toast{position:fixed;z-index:80;left:50%;transform:translateX(-50%);bottom:calc(var(--nav-h) + var(--safe-b) + 86px);background:#1d1d24;border:1px solid var(--line-gold);padding:11px 18px;border-radius:14px;font-size:.9rem;box-shadow:var(--shadow);animation:up .3s var(--ease);max-width:90vw}
+.toast{position:fixed;z-index:80;left:50%;transform:translateX(-50%);bottom:calc(var(--nav-h) + var(--safe-b) + 86px);background:#1d1d24;border:1px solid var(--line-gold);padding:11px 18px;border-radius:14px;font-size:.9rem;box-shadow:var(--shadow);animation:up .3s var(--ease);max-width:90vw;text-align:center}
+/* When a sheet is open, sit at the top so the toast does not cover category chips or the new-category field on a short phone screen. */
+.toast.toast-sheet{bottom:auto;top:calc(12px + env(safe-area-inset-top,0px))}
 .spin{width:18px;height:18px;border:2px solid rgba(255,255,255,.2);border-top-color:var(--gold);border-radius:50%;animation:sp 1s linear infinite;display:inline-block}
 @keyframes sp{to{transform:rotate(360deg)}}
 section.view{animation:fade .25s}

@@ -47,6 +47,30 @@ async def main():
         async def selected(sel): return await pg.evaluate(f"[...document.querySelectorAll('{sel} button.on')].map(b => b.textContent.trim())")
         async def no_overflow(): return await pg.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1")
         async def in_view(sel): return await pg.evaluate(f"(() => {{ const r = document.querySelector('{sel}').getBoundingClientRect(); return r.width > 0 && r.left >= -1 && r.right <= innerWidth + 1; }})()")
+
+        async def chip_vs_footer(prefix='f', scroll=True):
+            """Scroll the add-chip into view (if needed) and return whether it overlaps the sheet footer."""
+            return await pg.evaluate("""(a) => {
+              const chip = document.querySelector('#' + a.prefix + 'Cats [data-new]');
+              const foot = document.querySelector('.sheet-actions');
+              const body = document.querySelector('.sheet-body') || document.querySelector('.sheet');
+              if (!chip || !foot || !body) return { ok: false, why: 'missing', scrolled: 0 };
+              if (a.scroll) {
+                chip.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+                const c0 = chip.getBoundingClientRect(), f0 = foot.getBoundingClientRect();
+                if (c0.bottom > f0.top - 4) body.scrollTop += (c0.bottom - f0.top + 12);
+              }
+              const c = chip.getBoundingClientRect(), f = foot.getBoundingClientRect();
+              const overlap = c.bottom > f.top + 1 && c.top < f.bottom - 1 && c.right > f.left + 1 && c.left < f.right - 1;
+              const inSheet = c.width > 0 && c.height > 0 && c.top >= (body.getBoundingClientRect().top - 1) && c.bottom <= f.top + 1;
+              return { ok: !overlap && inSheet, overlap, inSheet, scrolled: body.scrollTop,
+                       chip: {t: Math.round(c.top), b: Math.round(c.bottom)}, foot: {t: Math.round(f.top), b: Math.round(f.bottom)} };
+            }""", {'prefix': prefix, 'scroll': scroll})
+        async def assert_chip_clear(prefix, label):
+            r = await chip_vs_footer(prefix, scroll=True)
+            check(r.get('ok'), label, r)
+            return r
+
         async def open_tx(kind='expense'):
             await tap('#fab'); await pg.wait_for_selector('#fAmt'); await tap(f'.kind-seg button[data-k="{kind}"]')
         async def add_cat(prefix, name):   # prefix 'f' (transaction form) or 'r' (recurring form)
@@ -70,6 +94,12 @@ async def main():
         check(await pg.locator('#fCats [data-new]').count() == 1, 'transaction form has the "+ קטגוריה חדשה" chip')
         check(await pg.evaluate("(() => { const k = [...document.querySelectorAll('#fCats button')]; return k[k.length - 1].hasAttribute('data-new'); })()"), 'the new-category chip is the last chip')
         check(await pg.is_hidden('#fCatAdd'), 'inline input is hidden until the chip is tapped')
+        r0 = await chip_vs_footer('f', scroll=False)
+        if not r0.get('ok'):
+            await assert_chip_clear('f', 'first open: after a short scroll the add-chip clears the footer')
+            await shot('1b-chip-scrolled-clear')
+        else:
+            check(True, 'first open: add-chip is fully above the footer without scrolling')
         await shot('1-picker-with-new-chip')
         await tap('#fCats [data-new]'); await pg.wait_for_selector('#fCatAdd input', state='visible')
         check(await pg.evaluate("document.activeElement === document.querySelector('#fCatAdd input')") or PLATFORM in ('iphone', 'webkit'), 'name field is focused')
@@ -97,6 +127,12 @@ async def main():
         check(len(tx) == 1 and mine and tx[0]['category_id'] == mine[0]['id'], 'saved transaction points at the new category')
         # reopen: still there; not selected by default; expense only
         await open_tx(); ch = await chips('#fCats'); check(any(NAME in c for c in ch), 'reopened form lists the custom category', ch)
+        r4 = await chip_vs_footer('f', scroll=False)
+        if not r4.get('ok'):
+            await assert_chip_clear('f', 'reopened form: after a short scroll the add-chip clears the footer')
+            await shot('4b-chip-scrolled-clear')
+        else:
+            check(True, 'reopened form: add-chip is fully above the footer without scrolling')
         await shot('4-reopened-category-still-there')
         await tap(f'#fCats button[data-c]:has-text("{NAME}")'); sel = await selected('#fCats'); check(len(sel) == 1 and NAME in sel[0], 'can pick it again')
         await tap('.kind-seg button[data-k="income"]'); ch = await chips('#fCats'); check(not any(NAME in c for c in ch), 'expense category is not offered under income')
@@ -138,6 +174,7 @@ async def main():
         # 5) recurring form
         await goto_view('recurring'); await tap('#addRec'); await pg.wait_for_selector('#rAmt')
         check(await pg.locator('#rCats [data-new]').count() == 1 and await pg.is_hidden('#rCatAdd'), 'recurring form has the new-category chip')
+        await assert_chip_clear('r', 'recurring form: add-chip clears the footer')
         await tap('#rCats [data-new]'); await pg.wait_for_selector('#rCatAdd input', state='visible')
         await shot('5-recurring-inline-field')
         await tap('#rCatAdd [data-ok]'); check(len((await server())['cats']) == before, 'recurring: empty name saves nothing')
@@ -148,6 +185,7 @@ async def main():
         sv = await server(); rc = [c for c in sv['cats'] if c['name'] == RN]; rr = [r for r in sv['rec'] if r['title'] == 'בדיקה-קבוע']
         check(len(rc) == 1 and rr and rr[0]['category_id'] == rc[0]['id'], 'recurring item saved with the new category', rr)
         await tap('#addRec'); await pg.wait_for_selector('#rAmt'); ch = await chips('#rCats'); check(any(RN in c for c in ch), 'reopened recurring form lists it', ch)
+        await assert_chip_clear('r', 'reopened recurring form: add-chip clears the footer')
         await tap('.sheet [data-close]')
         await tap('#fab'); await pg.wait_for_selector('#fAmt'); ch = await chips('#fCats'); check(any(RN in c for c in ch), 'it is also offered in the transaction form (same list)', ch); await tap('.sheet [data-close]')
 
