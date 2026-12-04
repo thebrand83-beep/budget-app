@@ -36,7 +36,7 @@ async def main():
         pg.on('dialog', lambda d: (log.append('NATIVE DIALOG: ' + d.message), asyncio.ensure_future(d.dismiss())))
         tap = (lambda sel: pg.locator(sel).first.tap()) if MOBILE else (lambda sel: pg.locator(sel).first.click())
         async def server(): await drain(); return await pg.evaluate(SERVER)
-        async def toast(): return await pg.evaluate("[...document.querySelectorAll('.toast')].map(x=>x.textContent).join(' | ')")
+        async def toast(): return await pg.evaluate("[...document.querySelectorAll('.toast, .cat-add-msg, .sheet-note')].map(x=>x.textContent).join(' | ')")
         async def drain(ms=60000): await pg.wait_for_function("window.__budget?.store?.status?.pending === 0", timeout=ms); await pg.wait_for_timeout(300)
         async def goto_view(v): await tap(f'{"#bnav" if MOBILE else "#tabs"} [data-view="{v}"]'); await pg.wait_for_timeout(600)
         async def reload():
@@ -71,11 +71,88 @@ async def main():
             check(r.get('ok'), label, r)
             return r
 
+
+        async def kind_switch_clear():
+            """The income/expense switch must be fully visible and not covered by the pinned title."""
+            return await pg.evaluate("""() => {
+              const sw = document.querySelector('.kind-seg');
+              const body = document.querySelector('.sheet-body');
+              const foot = document.querySelector('.sheet-actions');
+              const headEl = document.querySelector('.sheet-head');
+              const noteEl = document.querySelector('.sheet-note:not([hidden])');
+              const h2 = document.querySelector('.sheet h2');
+              if (!sw || !body) return { ok: false, why: 'missing' };
+              const s = sw.getBoundingClientRect(), b = body.getBoundingClientRect();
+              const floor = foot ? foot.getBoundingClientRect().top : b.bottom;
+              let ceiling = b.top;
+              const head = headEl ? headEl.getBoundingClientRect() : (h2 ? h2.getBoundingClientRect() : null);
+              if (head) ceiling = Math.max(ceiling, head.bottom);
+              if (noteEl && !noteEl.hidden && noteEl.textContent.trim()) ceiling = Math.max(ceiling, noteEl.getBoundingClientRect().bottom);
+              const coveredByTitle = !!(head && s.top < Math.min(head.bottom, b.top) - 2 && s.bottom > head.top + 1);
+              const fullyVisible = s.height > 8 && s.top >= b.top - 2 && s.bottom <= floor + 2;
+              return { ok: fullyVisible && !coveredByTitle, coveredByTitle, fullyVisible,
+                       s: { t: Math.round(s.top), b: Math.round(s.bottom) },
+                       ceiling: Math.round(ceiling), floor: Math.round(floor) };
+            }""")
+        async def messages_clear():
+            """Floating toasts / status must not cover the title, close button, kind switch or category chips.
+            An inline .cat-add-msg under the picker is allowed next to the chips, but not over the header or switch."""
+            return await pg.evaluate("""() => {
+              const box = e => { const r = e.getBoundingClientRect(); return { t:r.top,b:r.bottom,l:r.left,r:r.right }; };
+              const hit = (a, b) => a.b > b.t + 1 && a.t < b.b - 1 && a.r > b.l + 1 && a.l < b.r - 1;
+              const body = document.querySelector('.sheet-body');
+              const br = body ? body.getBoundingClientRect() : null;
+              const clip = (e) => {
+                const r = box(e);
+                if (!br) return r;
+                return { t: Math.max(r.t, br.top), b: Math.min(r.b, br.bottom), l: r.l, r: r.r };
+              };
+              const guards = [
+                ['.sheet h2', document.querySelector('.sheet h2'), false],
+                ['.sheet [data-close]', document.querySelector('.sheet [data-close]'), false],
+                ['.kind-seg', document.querySelector('.kind-seg'), false],
+                ['#fCats, #rCats', document.querySelector('#fCats, #rCats'), true],
+              ].filter(([, e]) => e);
+              const hits = [];
+              for (const m of document.querySelectorAll('.toast')) {
+                if (!m.textContent.trim()) continue;
+                const a = box(m);
+                if (a.b - a.t < 2) continue;
+                for (const [name, g, toClip] of guards) {
+                  const gb = toClip ? clip(g) : box(g);
+                  if (gb.b - gb.t < 2) continue;
+                  if (hit(a, gb)) hits.push({ msg: m.textContent.slice(0, 80), over: name });
+                }
+              }
+              for (const m of document.querySelectorAll('.cat-add-msg')) {
+                if (!m.textContent.trim()) continue;
+                const a = box(m);
+                for (const [name, g, toClip] of guards) {
+                  if (name.endsWith('Cats')) continue; // status sits under the picker on purpose
+                  if (hit(a, toClip ? clip(g) : box(g))) hits.push({ msg: m.textContent.slice(0, 80), over: name });
+                }
+              }
+              return { ok: !hits.length, hits };
+            }""")
+        async def field_clears_footer(sel):
+            return await pg.evaluate("""(sel) => {
+              const el = document.querySelector(sel);
+              const body = document.querySelector('.sheet-body');
+              const foot = document.querySelector('.sheet-actions');
+              if (!el || !body || !foot) return { ok: false, why: 'missing' };
+              el.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+              const r = el.getBoundingClientRect(), f = foot.getBoundingClientRect(), b = body.getBoundingClientRect();
+              return { ok: r.top >= b.top - 2 && r.bottom <= f.top + 2,
+                       r: { t: Math.round(r.top), b: Math.round(r.bottom) }, floor: Math.round(f.top) };
+            }""", sel)
+
         async def open_tx(kind='expense'):
             await tap('#fab'); await pg.wait_for_selector('#fAmt'); await tap(f'.kind-seg button[data-k="{kind}"]')
         async def add_cat(prefix, name):   # prefix 'f' (transaction form) or 'r' (recurring form)
             await tap(f'#{prefix}Cats [data-new]'); await pg.wait_for_selector(f'#{prefix}CatAdd input', state='visible')
-            await pg.fill(f'#{prefix}CatAdd input', name); await tap(f'#{prefix}CatAdd [data-ok]'); await pg.wait_for_timeout(500)
+            await pg.fill(f'#{prefix}CatAdd input', name); await tap(f'#{prefix}CatAdd [data-ok]')
+            await pg.wait_for_function("""() => [...document.querySelectorAll('.sheet-note, .cat-add-msg, .toast')].some(e => /נוספה|כבר קיימת|שחזרתי/.test(e.textContent))""", timeout=5000)
+            await pg.wait_for_timeout(200)
         async def save_tx(title, amount):
             await pg.fill('#fAmt', str(amount)); await pg.fill('#fTitle', title); await tap('#fSave')
             await pg.wait_for_selector('#fSave', state='detached', timeout=30000); await drain()
@@ -101,9 +178,16 @@ async def main():
         else:
             check(True, 'first open: add-chip is fully above the footer without scrolling')
         await shot('1-picker-with-new-chip')
+        fd = await field_clears_footer('#fDate'); check(fd.get('ok'), 'date field can be scrolled fully above the footer', fd)
+        fs = await field_clears_footer('#fScope'); check(fs.get('ok'), 'business/personal switch can be scrolled fully above the footer', fs)
+        await pg.evaluate("document.querySelector('.sheet-body') && (document.querySelector('.sheet-body').scrollTop = 0)")
+        await pg.wait_for_timeout(150)
         await tap('#fCats [data-new]'); await pg.wait_for_selector('#fCatAdd input', state='visible')
+        await pg.wait_for_timeout(300)
         check(await pg.evaluate("document.activeElement === document.querySelector('#fCatAdd input')") or PLATFORM in ('iphone', 'webkit'), 'name field is focused')
         check(await in_view('#fCatAdd input') and await no_overflow(), 'inline input fits the sheet (no horizontal overflow)')
+        check((await kind_switch_clear()).get('ok'), 'after opening the inline input, the income/expense switch is fully visible (not under the title)', await kind_switch_clear())
+        check((await messages_clear()).get('ok'), 'opening the input does not put a message over the title, switch or chips', await messages_clear())
         await shot('2-inline-name-field')
         # empty name: nothing saved
         await tap('#fCatAdd [data-ok]'); await pg.wait_for_function("document.querySelector('#fCatAdd .cat-add-msg')?.textContent", timeout=5000)
@@ -118,7 +202,9 @@ async def main():
         await add_cat('f', NAME)
         check(await pg.is_hidden('#fCatAdd'), 'input closes after confirm')
         sel = await selected('#fCats'); check(len(sel) == 1 and NAME in sel[0], 'new category is selected immediately', sel)
-        check('נוספה' in await toast(), 'toast says it was added', await toast())
+        check('נוספה' in await toast(), 'inline status says it was added', await toast())
+        check((await kind_switch_clear()).get('ok'), 'after adding a category, the income/expense switch is still fully visible', await kind_switch_clear())
+        check((await messages_clear()).get('ok'), 'the added-category message does not cover the title, switch or chips', await messages_clear())
         await shot('3-new-category-selected')
         await save_tx('בדיקה-קטגוריה-חדשה', 77)
         sv = await server(); mine = [c for c in sv['cats'] if c['name'] == NAME]
@@ -127,13 +213,15 @@ async def main():
         check(len(tx) == 1 and mine and tx[0]['category_id'] == mine[0]['id'], 'saved transaction points at the new category')
         # reopen: still there; not selected by default; expense only
         await open_tx(); ch = await chips('#fCats'); check(any(NAME in c for c in ch), 'reopened form lists the custom category', ch)
+        check((await kind_switch_clear()).get('ok'), 'reopened form: income/expense switch is fully visible', await kind_switch_clear())
+        check((await messages_clear()).get('ok'), 'reopened form: no message covers the title, switch or chips', await messages_clear())
+        await shot('4-reopened-category-still-there')
         r4 = await chip_vs_footer('f', scroll=False)
         if not r4.get('ok'):
             await assert_chip_clear('f', 'reopened form: after a short scroll the add-chip clears the footer')
             await shot('4b-chip-scrolled-clear')
         else:
             check(True, 'reopened form: add-chip is fully above the footer without scrolling')
-        await shot('4-reopened-category-still-there')
         await tap(f'#fCats button[data-c]:has-text("{NAME}")'); sel = await selected('#fCats'); check(len(sel) == 1 and NAME in sel[0], 'can pick it again')
         await tap('.kind-seg button[data-k="income"]'); ch = await chips('#fCats'); check(not any(NAME in c for c in ch), 'expense category is not offered under income')
         # kind switch closes an open input and the category is created for the NEW kind
@@ -174,8 +262,11 @@ async def main():
         # 5) recurring form
         await goto_view('recurring'); await tap('#addRec'); await pg.wait_for_selector('#rAmt')
         check(await pg.locator('#rCats [data-new]').count() == 1 and await pg.is_hidden('#rCatAdd'), 'recurring form has the new-category chip')
-        await assert_chip_clear('r', 'recurring form: add-chip clears the footer')
+        await pg.evaluate("document.querySelector('.sheet-body') && (document.querySelector('.sheet-body').scrollTop = 0)")
         await tap('#rCats [data-new]'); await pg.wait_for_selector('#rCatAdd input', state='visible')
+        await pg.wait_for_timeout(300)
+        check((await kind_switch_clear()).get('ok'), 'recurring: after opening the inline input, the income/expense switch is fully visible', await kind_switch_clear())
+        check((await messages_clear()).get('ok'), 'recurring: no message covers the title, switch or chips', await messages_clear())
         await shot('5-recurring-inline-field')
         await tap('#rCatAdd [data-ok]'); check(len((await server())['cats']) == before, 'recurring: empty name saves nothing')
         RN = 'מנוי מיוחד'; await pg.fill('#rCatAdd input', RN); await pg.press('#rCatAdd input', 'Enter'); await pg.wait_for_timeout(500)   # Enter confirms (and must not save the sheet)

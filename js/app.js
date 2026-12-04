@@ -27,7 +27,12 @@ const PAY = ['אשראי', 'העברה בנקאית', 'ביט / פייבוקס',
 const GKEY = 'budget.geminiKey';
 const APP_VERSION = document.querySelector('meta[name=app-version]')?.content || '1';
 
-function toast(msg, ms = 2600) { $$('.toast').forEach(x => x.remove()); const t = document.createElement('div'); t.className = 'toast' + ($('.overlay') ? ' toast-sheet' : ''); t.textContent = msg; document.body.appendChild(t); setTimeout(() => t.remove(), ms); }
+function placeToast(t, sh = $('#host .sheet')) {
+  const actions = sh?.querySelector(':scope > .sheet-actions');
+  if (sh && actions) { t.classList.add('toast-in-sheet'); sh.insertBefore(t, actions); }
+  else { t.classList.remove('toast-in-sheet'); if (t.parentElement !== document.body) document.body.appendChild(t); }
+}
+function toast(msg, ms = 2600) { $$('.toast').forEach(x => x.remove()); const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; document.body.appendChild(t); placeToast(t); setTimeout(() => t.remove(), ms); }
 function errMsg(e) {
   const m = String(e?.message || e || '');
   if (/Invalid login credentials/i.test(m)) return 'מייל או סיסמה שגויים';
@@ -834,7 +839,40 @@ async function addCustomCategory(rawName, kind) {
   S.cats.push(c);
   return { cat: c, status: 'new' };
 }
-const catToast = r => toast(r.status === 'new' ? `הקטגוריה "${r.cat.name}" נוספה ונשמרה ✓` : r.status === 'restored' ? `הקטגוריה "${r.cat.name}" הייתה מוסתרת – שחזרתי ובחרתי אותה` : `הקטגוריה "${r.cat.name}" כבר קיימת – בחרתי אותה`);
+function catStatus(r) {
+  const n = r.cat.name;
+  return r.status === 'new' ? `הקטגוריה "${n}" נוספה ונשמרה ✓` : r.status === 'restored' ? `הקטגוריה "${n}" הייתה מוסתרת – שחזרתי ובחרתי אותה` : `הקטגוריה "${n}" כבר קיימת – בחרתי אותה`;
+}
+function showCatStatus(_host, r) {
+  const note = $('.sheet-note'); if (!note || !r) return;
+  const text = catStatus(r);
+  note.hidden = false; note.textContent = text; note.classList.add('ok');
+  clearTimeout(note._t);
+  note._t = setTimeout(() => { if (note.textContent === text) { note.hidden = true; note.textContent = ''; note.classList.remove('ok'); } }, 3200);
+}
+/** If iOS/WebKit scrolled the focused field, pull the income/expense switch back into view. */
+function keepKindVisible(body) {
+  body = body || $('.sheet-body');
+  const keep = body?.querySelector('.kind-seg'); if (!body || !keep) return;
+  const gap = keep.getBoundingClientRect().top - body.getBoundingClientRect().top;
+  if (gap < -0.5) body.scrollTop += gap;
+}
+/** Scroll `el` into the sheet body only if it is clipped by the footer. Never hides the income/expense switch. */
+function revealInSheet(el) {
+  const body = el.closest?.('.sheet-body'); if (!body) return;
+  const foot = body.parentElement.querySelector(':scope > .sheet-actions');
+  const keep = body.querySelector('.kind-seg');
+  const br = body.getBoundingClientRect(), floor = foot ? foot.getBoundingClientRect().top : br.bottom, r = el.getBoundingClientRect();
+  if (r.top >= br.top - 1 && r.bottom <= floor + 1) { keepKindVisible(body); return; }
+  let delta = r.bottom > floor ? r.bottom - floor + 8 : (r.top < br.top ? r.top - br.top - 8 : 0);
+  if (keep && delta > 0) {
+    const room = keep.getBoundingClientRect().top - br.top;
+    if (room <= 0.5) { keepKindVisible(body); return; }
+    delta = Math.min(delta, room);
+  }
+  if (Math.abs(delta) > 1) body.scrollTop += delta;
+  keepKindVisible(body);
+}
 /** Inline "new category" input (name + confirm / cancel) rendered into `host`; no native prompt. */
 function catInput(host, getKind, { onDone, onCancel }) {
   host.hidden = false;
@@ -843,22 +881,30 @@ function catInput(host, getKind, { onDone, onCancel }) {
   let busy = false;
   const confirm = async () => {
     if (busy) return;
-    if (!inp.value.trim()) { msg.textContent = 'הזן שם לקטגוריה'; inp.focus(); return; }
+    if (!inp.value.trim()) { msg.textContent = 'הזן שם לקטגוריה'; try { inp.focus({ preventScroll: true }); } catch { inp.focus(); } return; }
     busy = true; ok.disabled = true;
-    try { const r = await addCustomCategory(inp.value, getKind()); if (r) { catToast(r); onDone(r); } }
+    try { const r = await addCustomCategory(inp.value, getKind()); if (r) onDone(r); }
     catch (e) { msg.textContent = errMsg(e); busy = false; ok.disabled = false; }
   };
   ok.onclick = confirm; host.querySelector('[data-no]').onclick = onCancel;
   inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); confirm(); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onCancel(); } };
   inp.oninput = () => { msg.textContent = ''; };
-  inp.focus(); setTimeout(() => inp.scrollIntoView?.({ block: 'nearest', behavior: 'auto' }), 250);
+  const body = host.closest('.sheet-body');
+  const top = body ? body.scrollTop : 0;
+  try { inp.focus({ preventScroll: true }); } catch { try { inp.focus(); } catch { } }
+  if (body) body.scrollTop = top;
+  keepKindVisible(body);
+  const clamp = () => { if (body) body.scrollTop = Math.min(body.scrollTop, top); keepKindVisible(body); };
+  setTimeout(() => { clamp(); revealInSheet(host); }, 0);
+  setTimeout(clamp, 80);
+  setTimeout(clamp, 250);
 }
 /** Wires the "+ קטגוריה חדשה" chip of a category picker: toggle() opens / closes the inline input, close() on kind change. */
 function catAdder(addSel, chipsSel, getKind, onPick) {
   const host = () => $(addSel);
   const mark = on => $(chipsSel)?.querySelector('[data-new]')?.classList.toggle('open', on);
   const close = () => { const h = host(); if (!h) return; h.hidden = true; h.innerHTML = ''; mark(false); };
-  const open = () => { catInput(host(), getKind, { onDone: r => { close(); onPick(r.cat); }, onCancel: close }); mark(true); };
+  const open = () => { catInput(host(), getKind, { onDone: r => { close(); showCatStatus(null, r); onPick(r.cat); }, onCancel: close }); mark(true); };
   return { close, toggle: () => host().hidden ? open() : close() };
 }
 function openCategories() {
@@ -883,7 +929,7 @@ function openCategories() {
       const k = b.dataset.add, host = b.nextElementSibling;
       const close = () => { host.hidden = true; host.innerHTML = ''; b.hidden = false; };
       b.hidden = true;
-      catInput(host, () => k, { onDone: async () => { try { await flushEdits(); } catch (e) { toast(errMsg(e)); } draw(); bind(); }, onCancel: close });
+      catInput(host, () => k, { onDone: async (r) => { try { await flushEdits(); } catch (e) { toast(errMsg(e)); } draw(); bind(); const h = document.querySelector(`[data-add="${k}"]`)?.nextElementSibling; if (r && h) showCatStatus(h, r); }, onCancel: close });
     });
     $$('[data-ca]').forEach(b => b.onclick = async () => { const c = cat(b.dataset.ca); try { await flushEdits(); Object.assign(c, await S.store.saveCategory({ ...c, archived: !c.archived })); draw(); bind(); } catch (e) { toast(errMsg(e)); } });
     $('#cSave').onclick = async () => {
@@ -909,12 +955,16 @@ function sheet(html, { wide, stacked } = {}) {
   ov.innerHTML = `<div class="sheet ${wide ? 'wide' : ''}" role="dialog" aria-modal="true"><div class="grab"></div><div class="sheet-body">${html}</div></div>`;
   const sh = ov.querySelector('.sheet'), body = ov.querySelector('.sheet-body');
   const title = body.querySelector(':scope > h2'), actions = body.querySelector('.sheet-actions');
-  if (title) sh.insertBefore(title, body); // keep the heading visible while the form scrolls
+  const head = document.createElement('div'); head.className = 'sheet-head';
+  head.append(sh.querySelector('.grab')); if (title) head.append(title);
+  sh.insertBefore(head, body);
+  const note = document.createElement('div'); note.className = 'sheet-note'; note.hidden = true; note.setAttribute('role', 'status');
+  sh.insertBefore(note, body);
   if (actions) sh.appendChild(actions);   // footer sits below the scroller, never over the chips
   sh.scrollTo = (...a) => body.scrollTo(...a); // older helpers that scrolled .sheet still work
-  $$('.toast').forEach(t => t.classList.add('toast-sheet')); // leftover toasts jump to the top, off the chips
   ov.addEventListener('click', e => { if (e.target === ov || e.target.closest('[data-close]')) ov.remove(); });
   $('#host').appendChild(ov); document.body.style.overflow = 'hidden';
+  $$('body > .toast').forEach(t => t.remove()); // stale toasts from a just-closed sheet shouldn't cover the new form
   new MutationObserver(() => { if (!$('.overlay')) document.body.style.overflow = ''; }).observe($('#host'), { childList: true });
   return ov;
 }
@@ -929,7 +979,7 @@ function ask(title, text, buttons = [{ k: 'ok', label: 'אישור', cls: 'gold'
     document.body.appendChild(ov);
   });
 }
-function closeSheet() { $('#host').innerHTML = ''; document.body.style.overflow = ''; $$('.toast.toast-sheet').forEach(t => t.classList.remove('toast-sheet')); }
+function closeSheet() { $('#host').innerHTML = ''; document.body.style.overflow = ''; $$('.toast.toast-in-sheet').forEach(t => t.remove()); }
 addEventListener('keydown', e => { if (e.key === 'Escape') { const a = $('.ask-ov'); if (a) return a.querySelector('[data-ask=""]').click(); const o = $$('#host .overlay').pop(); o?.remove(); } });
 
 // ---------------------------------------------------------------- view bindings

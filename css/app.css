@@ -196,13 +196,26 @@ select.chip option{background:#15151b}
 /* sheet / modal */
 .overlay{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.6);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);display:flex;align-items:flex-end;justify-content:center;animation:fade .2s}
 .sheet{width:100%;max-width:560px;max-height:92vh;max-height:96dvh;display:flex;flex-direction:column;overflow:hidden;background:var(--card-solid);border:1px solid var(--line2);border-bottom:0;border-radius:24px 24px 0 0;padding:8px 18px 0;animation:up .3s var(--ease);box-shadow:0 -30px 80px -20px rgba(0,0,0,.8)}
+.sheet-head{flex:none;position:relative;z-index:3;background:var(--card-solid);margin:0 -18px;padding:0 18px 2px}
+.sheet-head h2,.sheet > h2{margin-bottom:8px}
+.sheet-note{flex:none;display:none;position:relative;z-index:3;background:var(--card-solid);margin:0 -18px;padding:0 18px 6px;font-size:.82rem;line-height:1.4;color:var(--gold2,#e4c37a);text-align:center}
+.sheet-note:not([hidden]){display:block}
 .sheet-body{flex:1 1 auto;min-height:0;overflow:auto;-webkit-overflow-scrolling:touch;padding-bottom:12px}
 .sheet:not(:has(.sheet-actions)){padding-bottom:calc(18px + var(--safe-b))}
 .sheet .grab{width:44px;height:5px;border-radius:9px;background:rgba(255,255,255,.15);margin:6px auto 12px}
 .sheet h2{font-size:1.15rem;font-weight:700;margin-bottom:14px;display:flex;align-items:center;gap:10px}
 .sheet h2 .sp{flex:1}
 @media(min-width:700px){.overlay{align-items:center}.sheet{border-radius:24px;border-bottom:1px solid var(--line2)}.sheet:not(:has(.sheet-actions)){padding-bottom:20px}.sheet-actions{padding-bottom:16px;border-radius:0 0 24px 24px}}
-@media(max-width:699px){.sheet{max-height:100vh;max-height:100dvh;border-radius:20px 20px 0 0}.sheet>h2{flex:none;margin-bottom:10px}}
+@media(max-width:699px){
+  .sheet{max-height:100vh;max-height:100dvh;border-radius:20px 20px 0 0}
+  .sheet-head h2,.sheet>h2{flex:none;margin-bottom:6px}
+  .field{margin-bottom:9px}
+  .kind-seg{margin-bottom:8px}
+  .amount-box{margin-bottom:2px}
+  .amount-box input{height:50px;font-size:1.85rem}
+  .amount-box span{font-size:1.35rem}
+  .cat-add{margin-top:8px;padding:8px}
+}
 .sheet.wide{max-width:900px}
 @keyframes up{from{transform:translateY(40px);opacity:0}}
 @keyframes fade{from{opacity:0}}
@@ -229,6 +242,7 @@ select.inp option{background:#15151b}
 .cat-pick button.cat-new{border:1.5px dashed rgba(212,175,106,.6);color:var(--gold);background:transparent;font-weight:600}
 .cat-pick button.cat-new:hover,.cat-pick button.cat-new.open{background:rgba(212,175,106,.1);border-color:var(--gold)}
 .cat-add{margin-top:10px;padding:10px;border-radius:15px;border:1px solid var(--line2);background:rgba(212,175,106,.05)}
+.sheet-body .cat-add{position:sticky;bottom:0;z-index:1;background:var(--card-solid);box-shadow:0 -12px 16px -8px var(--card-solid)}
 .cat-add[hidden]{display:none}
 .cat-add-row{display:flex;gap:8px;align-items:center}.cat-add-row .inp{flex:1;min-width:0;height:42px;font-size:16px}
 .cat-add-row .btn{flex:none}.cat-add-msg{min-height:0;color:#ff9aa0;margin-top:0}.cat-add-msg:not(:empty){margin-top:6px}
@@ -265,8 +279,10 @@ select.inp option{background:#15151b}
 
 /* toast */
 .toast{position:fixed;z-index:80;left:50%;transform:translateX(-50%);bottom:calc(var(--nav-h) + var(--safe-b) + 86px);background:#1d1d24;border:1px solid var(--line-gold);padding:11px 18px;border-radius:14px;font-size:.9rem;box-shadow:var(--shadow);animation:up .3s var(--ease);max-width:90vw;text-align:center}
-/* When a sheet is open, sit at the top so the toast does not cover category chips or the new-category field on a short phone screen. */
-.toast.toast-sheet{bottom:auto;top:calc(12px + env(safe-area-inset-top,0px))}
+/* Inside an open sheet: a bar just above the footer, so it never covers the title, close button, kind switch or chips. */
+.toast.toast-in-sheet{position:static;left:auto;top:auto;bottom:auto;transform:none;margin:0 -18px;max-width:none;width:auto;border-radius:0;border-left:0;border-right:0;box-shadow:none;flex:none;z-index:2}
+.cat-add-msg.ok{color:var(--gold2,#e4c37a)}
+.cat-add:not(:has(.cat-add-row)){border-color:transparent;background:transparent;padding:4px 2px}
 .spin{width:18px;height:18px;border:2px solid rgba(255,255,255,.2);border-top-color:var(--gold);border-radius:50%;animation:sp 1s linear infinite;display:inline-block}
 @keyframes sp{to{transform:rotate(360deg)}}
 section.view{animation:fade .25s}
