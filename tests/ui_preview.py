@@ -55,7 +55,7 @@ async def run_desktop(b):
     # balance check: UI number == independent recomputation from raw rows
     chk = await pg.evaluate("""() => { const S = window.__budget; const k = S.month;
         const l = S.txs.filter(t => t.date.slice(0,7) === k); const inc = l.filter(t=>t.kind==='income').reduce((a,t)=>a+ +t.amount,0), exp = l.filter(t=>t.kind==='expense').reduce((a,t)=>a+ +t.amount,0);
-        return { inc, exp, hero: document.querySelector('.hero .big').textContent, statIn: document.querySelector('.stat.in b').textContent, statOut: document.querySelector('.stat.out b').textContent } }""")
+        return { inc, exp, hero: (document.querySelector('.hero [data-balance="end"] .big') || document.querySelector('.hero [data-balance="end"]') || document.querySelector('.hero .big')).textContent, statIn: document.querySelector('.stat.in b').textContent, statOut: document.querySelector('.stat.out b').textContent } }""")
     print('balance check', json.dumps(chk, ensure_ascii=False))
     await pg.screenshot(path=str(OUT / '03-desktop-overview-after-adding.png'), full_page=True)
     # transactions + search

@@ -42,7 +42,7 @@ async def main():
             if SHOTS: await pg.wait_for_timeout(400); await pg.screenshot(path=f'{SHOTS}/{PLATFORM}-{n}.png', full_page=full)
         async def stats():
             return await pg.evaluate("""() => { const g = s => document.querySelector(s)?.textContent || '';
-              return { inc: g('.hero .stat.in b'), exp: g('.hero .stat.out b'), plan: g('.hero .stat.plan b'), big: g('.hero .big'), sub: g('.hero .sub') }; }""")
+              return { inc: g('.hero .stat.in b'), exp: g('.hero .stat.out b'), plan: g('.hero .stat.plan b'), big: g('.hero [data-balance="end"] .big') || g('.hero [data-balance="end"]'), now: g('.hero [data-balance="now"] .big') || g('.hero [data-balance="now"]'), sub: g('.hero .sub'), hero: (document.querySelector('.hero') && document.querySelector('.hero').innerText) || '' }; }""")
         async def rows(sel='#app'):
             return await pg.evaluate(f"""() => [...document.querySelectorAll('{sel} .tx[data-tx]')].map(b => ({{ t: b.querySelector('.t1').textContent, badge: !!b.querySelector('.badge.warn'), up: b.classList.contains('upcoming'), planned: b.classList.contains('planned') }}))""")
         async def add_tx(kind, amount, title, date, recurring=False):
@@ -54,7 +54,7 @@ async def main():
         async def reload(): await pg.reload(); await pg.wait_for_selector('.hero', timeout=30000); await pg.wait_for_timeout(1200)
 
         await pg.goto(BASE); await pg.wait_for_selector('.hero', timeout=30000); await pg.wait_for_timeout(1200)
-        check(await pg.evaluate("document.querySelector('meta[name=app-version]')?.content") == '7', 'serves app version 7 (preview)')
+        check(await pg.evaluate("document.querySelector('meta[name=app-version]')?.content") == '8', 'serves app version 8 (preview)')
         check(await pg.evaluate("window.__budget.store.mode") != 'cloud', 'local preview mode, no account', await pg.evaluate("window.__budget.store.mode"))
         await add_tx('income', 3000, 'צילומי מוצר – תשלום שהתקבל', PAST)
         await add_tx('expense', 450, 'דלק ונסיעות היום', TODAY)
@@ -68,7 +68,9 @@ async def main():
         check(num(s['exp']) == 450, 'הוצאות shows only money already spent (today counts, future excluded)', s)
         check(num(s['plan']) == 5200 - 1800 - 350, 'צפוי עוד includes the future income and future expenses', s)
         check(d['sm']['projected'] == d['v6'] == 3000 - 450 + 5200 - 1800 - 350, 'end-of-month balance unchanged vs the v6 rule', d)
-        check(num(s['big']) == d['sm']['left'] == d['v6'], 'hero number = same end-of-month balance', s)
+        check(num(s['now']) == 3000 - 450, 'יש לך עכשיו = actual income − expenses', s)
+        check(num(s['big']) == d['sm']['left'] == d['v6'], 'צפוי בסוף החודש = same end-of-month balance', s)
+        check('יש לך עכשיו' in s['hero'] and 'צפוי בסוף החודש' in s['hero'], 'hero shows both real-time and projected labels', s['hero'])
         check(d['sm']['nPlanned'] == 0 and d['nRec'] == 1, 'no double count: recorded recurring occurrence is not planned again', d)
         check('3 תנועות עם תאריך עתידי' in s['sub'], 'hero line explains the future-dated rows', s['sub'])
         r = await rows('#app')
@@ -108,7 +110,7 @@ async def main():
         await reload()
         if MOBILE: await goto_view('overview')
         s2 = await stats(); d2 = await pg.evaluate(SUMMARY)
-        check(s2['inc'] == s['inc'] and s2['exp'] == s['exp'] and s2['plan'] == s['plan'] and s2['big'] == s['big'], 'reload keeps the classification', [s, s2])
+        check(s2['inc'] == s['inc'] and s2['exp'] == s['exp'] and s2['plan'] == s['plan'] and s2['big'] == s['big'] and s2['now'] == s['now'], 'reload keeps the classification', [s, s2])
         check(d2['nTx'] == 5 and d2['sm']['nUp'] == 3, 'reload: same rows, same expected count', d2)
 
         # PDF report pipeline: actual totals + expected separately (built into a visible host for a screenshot)

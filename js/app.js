@@ -26,6 +26,7 @@ const KIND = { income: 'הכנסה', expense: 'הוצאה' }, SCOPE = { business
 const PAY = ['אשראי', 'העברה בנקאית', 'ביט / פייבוקס', 'מזומן', 'הוראת קבע', 'צ׳ק'];
 const GKEY = 'budget.geminiKey';
 const APP_VERSION = document.querySelector('meta[name=app-version]')?.content || '1';
+const hebCount = (n, one, many) => n === 1 ? one : `${n} ${many}`;
 
 function placeToast(t, sh = $('#host .sheet')) {
   const actions = sh?.querySelector(':scope > .sheet-actions');
@@ -227,13 +228,33 @@ function viewOverview() {
   const ceiling = +S.settings.turnoverCeiling || CONFIG.turnover.ceiling2026;
   const to = M.turnover(S.txs, +S.month.slice(0, 4), ceiling);
   const bw = M.budgets(S.txs, S.cats, S.month, S.scope).filter(b => b.state === 'over' || b.state === 'mid');
-  const label = sm.isCurrent ? 'עם כמה תישאר בסוף החודש' : sm.key > M.monthKey(M.todayStr()) ? 'צפי לחודש' : 'מאזן החודש';
-  const expParts = [sm.planned.length ? `${sm.planned.length} תנועות קבועות` : '', sm.upcoming.length ? `${sm.upcoming.length} תנועות עם תאריך עתידי` : ''].filter(Boolean);
-  const plannedTxt = (expParts.length ? `כולל ${expParts.join(' ו-')} שעוד צפויות החודש` : 'לפי ההכנסות וההוצאות שנרשמו') + (alloc ? ` · אחרי ${alloc > 0 ? 'הפרשה' : 'משיכה'} של ${fmtR(Math.abs(alloc))} לחיסכון` : '');
+  const todayKey = M.monthKey(M.todayStr());
+  const isPast = sm.key < todayKey;
+  const nowAmt = sm.net, endAmt = sm.left;
+  const showSplit = !isPast || nowAmt !== endAmt; // past months: one amount when now == end; both if savings make them differ
+  const expParts = [
+    sm.planned.length ? hebCount(sm.planned.length, 'תנועה קבועה אחת', 'תנועות קבועות') : '',
+    sm.upcoming.length ? hebCount(sm.upcoming.length, 'תנועה אחת עם תאריך עתידי', 'תנועות עם תאריך עתידי') : ''
+  ].filter(Boolean);
+  const nExp = sm.planned.length + sm.upcoming.length;
+  const joinHeb = (parts) => parts.reduce((s, p, i) => s + (i ? (/^\d/.test(p) ? ' ו-' : ' ו') + p : p), '');
+  const plannedTxt = (expParts.length ? `כולל ${joinHeb(expParts)} שעוד ${nExp === 1 ? 'צפויה' : 'צפויות'} החודש` : 'לפי ההכנסות וההוצאות שנרשמו') + (alloc ? ` · אחרי ${alloc > 0 ? 'הפרשה' : 'משיכה'} של ${fmtR(Math.abs(alloc))} לחיסכון` : '');
+  const balCls = n => n < 0 ? 'neg' : 'gold-text';
+  const scopeLbl = S.scope !== 'all' ? ` · ${SCOPE[S.scope]}` : '';
+  const heroAmounts = showSplit ? `<div class="hero-split">
+        <div class="hero-bal" data-balance="now">
+          <div class="lbl">${ic('wallet')} ${isPast ? 'מאזן החודש' : 'יש לך עכשיו'}${scopeLbl}</div>
+          <div class="big num ${balCls(nowAmt)}">${fmt(nowAmt)}</div>
+        </div>
+        <div class="hero-bal" data-balance="end">
+          <div class="lbl">${ic('target')} ${isPast ? 'אחרי חיסכון' : 'צפוי בסוף החודש'}</div>
+          <div class="big num ${balCls(endAmt)}">${fmt(endAmt)}</div>
+        </div>
+      </div>` : `<div class="lbl">${ic('wallet')} מאזן החודש${scopeLbl}</div>
+      <div class="big num ${balCls(endAmt)}" data-balance="end">${fmt(endAmt)}</div>`;
   return `<div class="grid two">
     <div class="card hero">
-      <div class="lbl">${ic('wallet')} ${label}${S.scope !== 'all' ? ` · ${SCOPE[S.scope]}` : ''}</div>
-      <div class="big num ${sm.left < 0 ? 'neg' : 'gold-text'}">${fmt(sm.left)}</div>
+      ${heroAmounts}
       <div class="sub">${plannedTxt}</div>
       <div class="stats ${alloc ? 's4' : ''}">
         <div class="stat in"><span>הכנסות</span><b class="num">${fmtR(sm.income)}</b></div>

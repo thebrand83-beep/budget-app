@@ -1,11 +1,11 @@
-# התקציב שלי · Studio Image — Budget app (v1)
+# התקציב שלי · Studio Image — Budget app (v8)
 
 Personal + business budget PWA for a photography studio owner (osek patur, Israel). Hebrew RTL, mobile-first,
 static site (no build step), Supabase for auth, data and receipts.
 
 ## Features
 - Income / expenses: amount, date, category, business vs personal, payment method, notes, receipt.
-- **"How much will I be left with this month"** = recorded income − expenses + recurring items still expected this month, plus a per-day allowance.
+- **Split overview balance (v8)**: the hero shows two amounts side by side — "יש לך עכשיו" (actual income − actual expenses so far this month) and "צפוי בסוף החודש" (that balance plus recurring plans and future-dated rows, minus savings). Past months collapse to a single "מאזן החודש" when the two are equal. The daily-spend line still uses the projected amount.
 - **Expected (future-dated) entries (v7)**: an income or expense recorded with a date after today is *expected* ("צפוי"), not money in hand / already spent. It is left out of הכנסות / הוצאות, the category chart, the trend bars (drawn dashed), budgets "spent", report totals and osek-patur turnover, and is counted in "צפוי עוד". Derived from the date only (no DB column): on its day it counts as actual. The end-of-month number is unchanged.
 - Donut chart by category (income / expenses) and a 6-month trend chart (hand-rolled SVG, works offline).
 - Receipts: phone camera capture or file (image/PDF). Photos are downscaled to 2400px JPEG. Stored in a **private** bucket, opened via short-lived signed URLs.

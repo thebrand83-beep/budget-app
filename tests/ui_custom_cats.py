@@ -197,7 +197,7 @@ async def main():
         await pg.wait_for_selector('.hero', timeout=30000)
         if not LOCAL: await pg.evaluate(CLEAN)
         await reload()
-        check(await pg.evaluate("document.querySelector('meta[name=app-version]')?.content") == os.environ.get('APP_VERSION', '7'), 'serves the expected app version')
+        check(await pg.evaluate("document.querySelector('meta[name=app-version]')?.content") == os.environ.get('APP_VERSION', '8'), 'serves the expected app version')
         base = await server(); n0 = len(base['cats']); check(n0 >= 5 and not base['err'], 'test user starts with the default categories', n0)
 
         # 1) transaction form: chip is last, dashed/distinct, opens an inline input (no native dialog)

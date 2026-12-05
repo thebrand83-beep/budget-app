@@ -45,7 +45,7 @@ async def main():
         async def reload():
             await drain(); await pg.reload(); await pg.wait_for_selector('.hero', timeout=30000); await pg.wait_for_timeout(1800); await drain()
         async def overflow(): return await pg.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1")
-        async def hero_left(): await goto_view('overview'); return num(await pg.inner_text('.hero .big'))
+        async def hero_left(): await goto_view('overview'); return num(await pg.inner_text('.hero [data-balance="end"]'))
         async def entry_form(goal_name, kind, amount, note=None):
             await tap('#svAddEntry'); await pg.wait_for_selector('#eAmt')
             await tap(f'#eKind button[data-k="{kind}"]'); await pg.fill('#eAmt', str(amount))
@@ -58,7 +58,7 @@ async def main():
             await pg.fill('#lEmail', EMAIL); await pg.fill('#lPass', PASSWORD); await pg.click('#lBtn')
         await pg.wait_for_selector('.hero', timeout=30000)
         await pg.evaluate(CLEAN); await reload()
-        check(await pg.evaluate("document.querySelector('meta[name=app-version]')?.content") == os.environ.get('APP_VERSION', '7'), 'serves the expected app version')
+        check(await pg.evaluate("document.querySelector('meta[name=app-version]')?.content") == os.environ.get('APP_VERSION', '8'), 'serves the expected app version')
 
         # baseline: income 10000 + expense 2000 this month, written by the app's own store
         await pg.evaluate("""async (d) => { const S = window.__budget; const cat = S.cats.find(c => c.kind === 'expense'), ci = S.cats.find(c => c.kind === 'income');
